@@ -107,11 +107,11 @@ export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isL
       dummy.updateMatrix();
       headsRef.current.setMatrixAt(i, dummy.matrix);
 
-      // Cheering arms raised up faster when hyped!
-      const armWave = Math.sin(t * (3.2 + hype * 9.5) + s.phase) * (0.28 + hype * 0.45);
-      dummy.position.set(s.x, (1.28 + hype * 0.16) * s.scale + jump, s.z);
+      // Cheering arms gently waving upward during hype
+      const armWave = Math.sin(t * (3.0 + hype * 8.5) + s.phase) * (0.2 + hype * 0.42);
+      dummy.position.set(s.x, (1.22 + hype * 0.14) * s.scale + jump, s.z);
       dummy.rotation.set(0, faceYaw, armWave);
-      dummy.scale.set(s.scale * (1 + hype * 0.12), s.scale, s.scale);
+      dummy.scale.set(s.scale, s.scale, s.scale);
       dummy.updateMatrix();
       armsRef.current.setMatrixAt(i, dummy.matrix);
     }
@@ -139,7 +139,7 @@ export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isL
         <meshLambertMaterial />
       </instancedMesh>
       <instancedMesh ref={armsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <boxGeometry args={[0.72, 0.11, 0.11]} />
+        <boxGeometry args={[0.56, 0.1, 0.1]} />
         <meshLambertMaterial />
       </instancedMesh>
     </group>

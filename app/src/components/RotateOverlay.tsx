@@ -73,7 +73,7 @@ export const RotateOverlay: React.FC = () => {
     );
   }
 
-  // Subtle auto re-prompt pill if user is in mobile landscape & browser bars reappear
+  // Subtle auto re-prompt pill positioned cleanly at bottom-center (between D-pad & attacks — ZERO HUD overlap!)
   if (needsFullscreenPrompt) {
     return (
       <button
@@ -82,10 +82,10 @@ export const RotateOverlay: React.FC = () => {
           enterTrueFullscreenLandscape();
           setNeedsFullscreenPrompt(false);
         }}
-        className="fixed left-1/2 top-2 z-[95] flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-cyan-300/70 bg-slate-950/90 px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-200 shadow-xl backdrop-blur-md active:scale-95"
+        className="fixed bottom-1.5 left-1/2 z-[95] flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-cyan-300/65 bg-slate-950/90 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-200 shadow-lg backdrop-blur-md active:scale-95"
       >
-        <Maximize2 className="h-3 w-3 text-amber-300" />
-        {isIos ? 'Share → Add to Home Screen for Zero-Bar Fullscreen' : 'Tap for True Fullscreen'}
+        <Maximize2 className="h-2.5 w-2.5 text-amber-300" />
+        {isIos ? 'Add to Home Screen' : 'Fullscreen'}
       </button>
     );
   }

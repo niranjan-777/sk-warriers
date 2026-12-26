@@ -237,7 +237,7 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
                       onSelectFighter(f.id);
                     }
                   }}
-                  className={`flex min-w-[140px] flex-1 flex-col rounded-xl border p-2 text-left transition backdrop-blur-md ${
+                  className={`flex min-w-[116px] flex-1 flex-col rounded-xl border p-1.5 text-left transition backdrop-blur-md sm:min-w-[140px] sm:p-2 ${
                     selected
                       ? 'border-cyan-300 bg-cyan-500/20 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
                       : oppSelected
@@ -279,8 +279,8 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
                     ))}
                   </div>
                   {oppSelected && (
-                    <span className="mt-1 text-[9px] font-bold uppercase tracking-wider text-amber-300">
-                      {roomState.isAiMode ? 'CPU PICKED • LOCKED' : 'P2 PICKED • LOCKED'}
+                    <span className="mt-1 inline-block w-fit rounded bg-amber-400 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-slate-950">
+                      {roomState.isAiMode ? 'CPU • LOCKED' : 'P2 • LOCKED'}
                     </span>
                   )}
                 </button>

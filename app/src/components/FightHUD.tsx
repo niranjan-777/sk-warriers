@@ -206,10 +206,10 @@ export const FightHUD: React.FC<FightHUDProps> = ({
             </div>
           </div>
 
-          {/* Center Round Timer */}
+          {/* Center Round Timer (strictly integer so floats never overflow box!) */}
           <div className="flex h-9 w-10 flex-col items-center justify-center rounded-xl border-2 border-amber-400/70 bg-slate-950/90 shadow-[0_0_20px_rgba(250,204,21,0.3)] sm:h-12 sm:w-14">
-            <span className="font-display text-xl font-bold leading-none text-amber-300 sm:text-3xl">
-              {roomState.roundTimer}
+            <span className="font-display text-xl font-bold leading-none tabular-nums text-amber-300 sm:text-3xl">
+              {Math.max(0, Math.ceil(roomState.roundTimer))}
             </span>
           </div>
 
@@ -265,15 +265,15 @@ export const FightHUD: React.FC<FightHUDProps> = ({
         </div>
       </div>
 
-      {/* Floating Rayalaseema Slang & Combo Popups */}
-      <div className="pointer-events-none absolute inset-x-0 top-[30%] flex flex-col items-center">
-        {popups.slice(-2).map((p) => (
+      {/* Floating Rayalaseema Slang & Combo Popup (single crisp non-overlapping callout) */}
+      <div className="pointer-events-none absolute inset-x-0 top-[26%] flex flex-col items-center">
+        {popups.slice(-1).map((p) => (
           <div
             key={p.id}
-            className="animate-float-pop absolute left-1/2 whitespace-nowrap font-display text-xl font-bold uppercase italic tracking-wider sm:text-3xl"
+            className="animate-float-pop absolute left-1/2 max-w-[78vw] truncate whitespace-nowrap font-display text-lg font-bold uppercase italic tracking-wider sm:text-2xl"
             style={{
               color: p.color,
-              textShadow: '0 2px 16px rgba(0,0,0,0.95), 0 0 18px rgba(34,211,238,0.55)',
+              textShadow: '0 2px 14px rgba(0,0,0,0.95), 0 0 14px rgba(34,211,238,0.5)',
             }}
           >
             {p.text}

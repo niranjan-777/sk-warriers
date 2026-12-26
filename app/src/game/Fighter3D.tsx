@@ -407,15 +407,15 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
         </mesh>
       )}
 
-      {/* Floating 3D-tracked Rayalaseema emote/slang speech bubble */}
+      {/* Floating 3D-tracked Rayalaseema emote/slang speech bubble (compact so it stays clear of HUD bars) */}
       {showSpeechBubble && runtime?.emoteText && (
-        <Html position={[0, 2.38, 0]} center distanceFactor={9.5}>
+        <Html position={[0, 2.25, 0]} center distanceFactor={11}>
           <div
-            className="animate-speech-bob pointer-events-none whitespace-nowrap rounded-xl border-2 px-3 py-1.5 font-hud text-xs font-bold uppercase tracking-wide text-slate-950 shadow-2xl"
+            className="animate-speech-bob pointer-events-none max-w-[160px] truncate whitespace-nowrap rounded-lg border px-2 py-0.5 font-hud text-[9px] font-bold uppercase tracking-wide text-slate-950 shadow-lg"
             style={{
               background: '#fefce8',
               borderColor: config.arcColor,
-              boxShadow: `0 0 20px ${config.arcColor}88`,
+              boxShadow: `0 0 10px ${config.arcColor}66`,
             }}
           >
             {runtime.emoteText}

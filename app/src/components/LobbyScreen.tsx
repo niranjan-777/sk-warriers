@@ -90,22 +90,22 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </div>
       </div>
 
-      {/* Main Title + Exclusive Online 1v1 Room Panel */}
-      <div className="flex flex-1 flex-col items-center justify-center gap-6">
+      {/* Main Title + Exclusive Online 1v1 & VS Computer Room Panel */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 sm:gap-5">
         <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-3 py-0.5 font-hud text-[11px] font-bold uppercase tracking-[0.2em] text-cyan-200">
+          <div className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-0.5 font-hud text-[10px] font-bold uppercase tracking-[0.18em] text-cyan-200">
             <Users className="h-3 w-3" />
             Online 1v1 & VS Computer
           </div>
-          <h1 className="mt-1.5 font-display text-4xl font-bold uppercase leading-none tracking-wider text-white drop-shadow-[0_4px_26px_rgba(34,211,238,0.55)] sm:text-6xl">
+          <h1 className="mt-1 font-display text-2xl font-bold uppercase leading-none tracking-wider text-white drop-shadow-[0_4px_26px_rgba(34,211,238,0.55)] sm:text-5xl">
             {config.gameTitle}
           </h1>
-          <p className="mt-2 font-hud text-xs uppercase tracking-[0.18em] text-amber-300 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
+          <p className="mt-1 font-hud text-[11px] uppercase tracking-[0.16em] text-amber-300 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-sm">
             {config.tagline}
           </p>
         </div>
 
-        <div className="pointer-events-auto w-full max-w-2xl rounded-2xl border border-cyan-400/30 bg-slate-950/80 p-3.5 shadow-[0_0_50px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:p-5">
+        <div className="pointer-events-auto w-full max-w-2xl rounded-2xl border border-cyan-400/30 bg-slate-950/82 p-2.5 shadow-[0_0_50px_rgba(0,0,0,0.65)] backdrop-blur-xl sm:p-5">
           <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <label className="font-hud text-xs font-bold uppercase tracking-wider text-slate-400 sm:w-28">
               Fighter Tag
@@ -181,8 +181,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </div>
       </div>
 
-      {/* Subtle Controls Legend */}
-      <div className="flex items-center justify-center">
+      {/* Subtle Controls Legend (hidden on compact mobile screens to keep 3D arena unobstructed) */}
+      <div className="hidden items-center justify-center md:flex">
         <div className="rounded-full border border-slate-700/70 bg-slate-950/75 px-4 py-1 text-[10px] font-semibold uppercase tracking-widest text-slate-200 backdrop-blur-md">
           Desktop: A/D Move • W/Space Jump • S Block • J Light • K Heavy • L Special • Shift Dash • E Emotes
         </div>

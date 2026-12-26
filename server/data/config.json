@@ -1,0 +1,148 @@
+{
+  "gameTitle": "VOLT CLASH 3D",
+  "collegeName": "SKUCET Anantapur",
+  "tagline": "440V High-Voltage Campus Arena • Online 1v1",
+  "roundBannerPrefix": "ROUND",
+  "fightBannerText": "SHOCK ON!",
+  "koBannerText": "FUSE OUT!",
+  "shortCircuitBannerText": "SHORT CIRCUIT K.O.!",
+  "specialMoveName": "LAB VIVA PANIC",
+  "specialMeterLabel": "440V SURGE",
+  "winnerBannerText": "MASS VICTORY!",
+  "rematchDelayMs": 3600,
+  "announcerSlang": {
+    "intro": [
+      "Mass Entrance!",
+      "Orey! Current Shock Istha!",
+      "Chooddam Ra Ee Round!",
+      "440V Ready Ra Mama!"
+    ],
+    "combo": [
+      "Super Mama!",
+      "Orey Mass Combo!",
+      "Voltage Ekkuvaindi!",
+      "Stop Cheyyaleni Shock!"
+    ],
+    "heavy": [
+      "Em Cheppav Ra!",
+      "Heavy Current!",
+      "Phase Trip Aipoindi!",
+      "Ayyo Rama! Solid Hit!"
+    ],
+    "block": [
+      "Full Insulation!",
+      "Shock Proof Ra!",
+      "Earth Protection!"
+    ],
+    "special": [
+      "LAB VIVA PANIC!",
+      "440V FULL SURGE!",
+      "Meter Blast Aipoindi!"
+    ],
+    "ko": [
+      "K.O. — Fuse Out!",
+      "Short Circuit Ra!",
+      "Breaker Trip Aipoindi!",
+      "Supply Cut! Game Over!"
+    ]
+  },
+  "emotes": [
+    {
+      "id": "shock",
+      "label": "Current Shock!",
+      "text": "Orey! Current Shock Istha!"
+    },
+    {
+      "id": "mass",
+      "label": "Mass Entrance!",
+      "text": "Mass Entrance Ra Mama!"
+    },
+    {
+      "id": "emcheppav",
+      "label": "Em Cheppav?",
+      "text": "Em Cheppav Ra!"
+    },
+    {
+      "id": "voltage",
+      "label": "Voltage High!",
+      "text": "Voltage Ekkuvaindi!"
+    },
+    {
+      "id": "viva",
+      "label": "Lab Viva!",
+      "text": "Lab Viva Ready Aa?"
+    },
+    {
+      "id": "fuse",
+      "label": "Fuse Out!",
+      "text": "Fuse Out Chesesta!"
+    }
+  ],
+  "stages": [
+    {
+      "id": "academic_corridor",
+      "name": "Main Academic Block Corridor",
+      "subtitle": "Arched walkways, red brick pillars & spinning fans",
+      "ambientHint": "Daylight • Breezy Anantapur Noon"
+    },
+    {
+      "id": "eee_power_lab",
+      "name": "EEE Power Lab / Workshop",
+      "subtitle": "Transformers, blinking panels & live 440V sparks",
+      "ambientHint": "Industrial • High-Voltage Indoor"
+    },
+    {
+      "id": "campus_ground",
+      "name": "Campus Ground / Neem Tree Shade",
+      "subtitle": "Golden-hour sunset, swaying neem trees & dust motes",
+      "ambientHint": "Sunset • Open Courtyard"
+    }
+  ],
+  "weapons": [
+    {
+      "id": "pipe_wrench",
+      "name": "Insulated Pipe Wrench",
+      "shortLabel": "Wrench",
+      "damageBonus": 4,
+      "range": 2.35,
+      "blockBonus": 0.05,
+      "description": "Heavy forged steel spanner with rubberized 440V grip."
+    },
+    {
+      "id": "soldering_iron",
+      "name": "HV Soldering Iron",
+      "shortLabel": "Iron",
+      "damageBonus": 2,
+      "range": 2.25,
+      "blockBonus": 0,
+      "description": "Red-hot ceramic tip that leaves glowing plasma sparks."
+    },
+    {
+      "id": "multimeter_whip",
+      "name": "Digital Multimeter Whip",
+      "shortLabel": "Whip",
+      "damageBonus": 1,
+      "range": 2.85,
+      "blockBonus": 0,
+      "description": "Long high-voltage probe leads with arcing whip reach."
+    },
+    {
+      "id": "tesla_gauntlets",
+      "name": "Tesla Coil Gauntlets",
+      "shortLabel": "Gauntlets",
+      "damageBonus": 3,
+      "range": 2.05,
+      "blockBonus": 0.08,
+      "description": "Dual copper coil gauntlets crackling with cyan arcs."
+    },
+    {
+      "id": "oscilloscope_shield",
+      "name": "Oscilloscope / Transformer Shield",
+      "shortLabel": "Shield",
+      "damageBonus": 2,
+      "range": 2.1,
+      "blockBonus": 0.25,
+      "description": "Portable CRT lab scope that counters hits with shock."
+    }
+  ]
+}

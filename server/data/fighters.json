@@ -1,0 +1,218 @@
+[
+  {
+    "id": "arjun_eee",
+    "name": "loka as puka",
+    "shortName": "ARJUN",
+    "dept": "EEE IV YEAR",
+    "gender": "male",
+    "weaponId": "oscilloscope_shield",
+    "arcColor": "#22d3ee",
+    "stats": {
+      "speed": 84,
+      "power": 86,
+      "voltage": 92
+    },
+    "outfit": {
+      "primaryColor": "#1e3a5f",
+      "secondaryColor": "#f59e0b",
+      "accentColor": "#22d3ee",
+      "skinColor": "#c68c64",
+      "hairColor": "#1b1715",
+      "pantColor": "#1f2937",
+      "shoeColor": "#e2e8f0"
+    },
+    "customModelUrl": "/uploads/models/model_1798261097843_b19ce6.fbx",
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.85,
+    "tagline": "Tesla Lab Captain • High-Speed Arc Striker",
+    "voices": {
+      "select": {
+        "text": "Orey! Arjun ready ra, full voltage tho!"
+      },
+      "intro": {
+        "text": "Mass entrance! Current shock istha choosko!"
+      },
+      "attack": {
+        "text": "Thisko ra shock!"
+      },
+      "special": {
+        "text": "Naalugu vandala nalabhai volt! Lab Viva Panic!"
+      },
+      "ko": {
+        "text": "Fuse out! Supply cut ra mama!"
+      }
+    },
+    "specialEffectId": "lightning_storm",
+    "audioFx": {
+      "bassBoostDb": 10,
+      "pitchRate": 1,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.12,
+      "distortion": 0.08,
+      "volume": 1
+    }
+  },
+  {
+    "id": "surya_mech",
+    "name": "Surya Kiran",
+    "shortName": "SURYA",
+    "dept": "WORKSHOP CHIEF",
+    "gender": "male",
+    "weaponId": "pipe_wrench",
+    "arcColor": "#facc15",
+    "stats": {
+      "speed": 72,
+      "power": 96,
+      "voltage": 82
+    },
+    "outfit": {
+      "primaryColor": "#7f1d1d",
+      "secondaryColor": "#facc15",
+      "accentColor": "#fb923c",
+      "skinColor": "#b97c56",
+      "hairColor": "#151210",
+      "pantColor": "#334155",
+      "shoeColor": "#451a03"
+    },
+    "customModelUrl": null,
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.78,
+    "tagline": "Spanner Bruiser • Heavy Workshop Breaker",
+    "voices": {
+      "select": {
+        "text": "Heavy wrench ready, workshop ki ra!"
+      },
+      "intro": {
+        "text": "Em cheppav ra? Okka debbaki meter out!"
+      },
+      "attack": {
+        "text": "Bang ra!"
+      },
+      "special": {
+        "text": "Power overload! Short circuit chesesta!"
+      },
+      "ko": {
+        "text": "Breaker trip! Solid win mama!"
+      }
+    },
+    "specialEffectId": "ground_quake",
+    "audioFx": {
+      "bassBoostDb": 10,
+      "pitchRate": 1,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.12,
+      "distortion": 0.08,
+      "volume": 1
+    }
+  },
+  {
+    "id": "kavya_ece",
+    "name": "Kavya Sri",
+    "shortName": "KAVYA",
+    "dept": "ECE III YEAR",
+    "gender": "female",
+    "weaponId": "soldering_iron",
+    "arcColor": "#a855f7",
+    "stats": {
+      "speed": 92,
+      "power": 78,
+      "voltage": 90
+    },
+    "outfit": {
+      "primaryColor": "#312e81",
+      "secondaryColor": "#ec4899",
+      "accentColor": "#c084fc",
+      "skinColor": "#cf956d",
+      "hairColor": "#1a1216",
+      "pantColor": "#1e1b4b",
+      "shoeColor": "#f8fafc"
+    },
+    "customModelUrl": null,
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 1.02,
+    "tagline": "PCB Precision Duelist • Blazing Soldering Combos",
+    "voices": {
+      "select": {
+        "text": "Kavya entry! Soldering iron vediga undi!"
+      },
+      "intro": {
+        "text": "Voltage ekkuvaindi, ready avvu!"
+      },
+      "attack": {
+        "text": "Zzzap!"
+      },
+      "special": {
+        "text": "Zero resistance blast! Lab Viva Panic!"
+      },
+      "ko": {
+        "text": "Circuit fried! Mass victory!"
+      }
+    },
+    "specialEffectId": "plasma_vortex",
+    "audioFx": {
+      "bassBoostDb": 10,
+      "pitchRate": 1,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.12,
+      "distortion": 0.08,
+      "volume": 1
+    }
+  },
+  {
+    "id": "divya_eee",
+    "name": "Divya Teja",
+    "shortName": "DIVYA",
+    "dept": "POWER LAB LEAD",
+    "gender": "female",
+    "weaponId": "oscilloscope_shield",
+    "arcColor": "#38bdf8",
+    "stats": {
+      "speed": 80,
+      "power": 84,
+      "voltage": 95
+    },
+    "outfit": {
+      "primaryColor": "#0f766e",
+      "secondaryColor": "#fde047",
+      "accentColor": "#38bdf8",
+      "skinColor": "#c58b64",
+      "hairColor": "#141112",
+      "pantColor": "#0f172a",
+      "shoeColor": "#cbd5e1"
+    },
+    "customModelUrl": null,
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.96,
+    "tagline": "Counter-Shock Tactician • Sine-Wave Guardian",
+    "voices": {
+      "select": {
+        "text": "Oscilloscope locked! Waveform ready!"
+      },
+      "intro": {
+        "text": "Ee round lo shock thappadu, choosko!"
+      },
+      "attack": {
+        "text": "Counter shock!"
+      },
+      "special": {
+        "text": "440V resonance wave! Short circuit!"
+      },
+      "ko": {
+        "text": "Fuse out! Next round ki ra!"
+      }
+    },
+    "specialEffectId": "emp_dome",
+    "audioFx": {
+      "bassBoostDb": 10,
+      "pitchRate": 1,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.12,
+      "distortion": 0.08,
+      "volume": 1
+    }
+  }
+]

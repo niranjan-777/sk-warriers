@@ -1,0 +1,340 @@
+import React, { useState } from 'react';
+import {
+  LogOut,
+  MessageCircle,
+  RefreshCw,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { FighterConfig, GameConfig, RoomStateSnapshot } from '../types';
+
+export interface SlangPopup {
+  id: number;
+  text: string;
+  color: string;
+  combo?: number;
+}
+
+interface FightHUDProps {
+  config: GameConfig;
+  fighters: FighterConfig[];
+  roomState: RoomStateSnapshot;
+  mySlot: 0 | 1;
+  pingMs: number;
+  muted: boolean;
+  popups: SlangPopup[];
+  onToggleMute: () => void;
+  onSwitchFighter: () => void;
+  onExitRoom: () => void;
+  onSendEmote: (text: string) => void;
+  emoteWheelOpen: boolean;
+  onToggleEmoteWheel: () => void;
+}
+
+export const FightHUD: React.FC<FightHUDProps> = ({
+  config,
+  fighters,
+  roomState,
+  mySlot,
+  pingMs,
+  muted,
+  popups,
+  onToggleMute,
+  onSwitchFighter,
+  onExitRoom,
+  onSendEmote,
+  emoteWheelOpen,
+  onToggleEmoteWheel,
+}) => {
+  const [showVol, setShowVol] = useState(false);
+
+  const p0 = roomState.players[0];
+  const p1 = roomState.players[1];
+  const f0 = fighters.find((f) => f.id === p0?.fighterId) || fighters[0];
+  const f1 = fighters.find((f) => f.id === p1?.fighterId) || fighters[1] || fighters[0];
+
+  const hp0Pct = p0 ? Math.max(0, Math.min(100, (p0.hp / p0.maxHp) * 100)) : 100;
+  const hp1Pct = p1 ? Math.max(0, Math.min(100, (p1.hp / p1.maxHp) * 100)) : 100;
+  const surge0Pct = p0 ? Math.max(0, Math.min(100, (p0.surge / p0.maxSurge) * 100)) : 0;
+  const surge1Pct = p1 ? Math.max(0, Math.min(100, (p1.surge / p1.maxSurge) * 100)) : 0;
+
+  const pingDot =
+    pingMs <= 75 ? 'bg-emerald-400' : pingMs <= 160 ? 'bg-amber-400' : 'bg-red-500';
+
+  const isKO =
+    roomState.roundPhase === 'ko_slowmo' ||
+    roomState.roundPhase === 'ko_banner' ||
+    roomState.roundPhase === 'match_winner';
+
+  const renderRoundDots = (wins: number, activeClass: string, reverse = false) => {
+    const dots = [0, 1];
+    return (
+      <div className={`flex items-center gap-1 ${reverse ? 'flex-row-reverse' : ''}`}>
+        {dots.map((d) => (
+          <span
+            key={d}
+            className={`h-2.5 w-2.5 rounded-full border transition-all duration-300 sm:h-3 sm:w-3 ${
+              wins > d
+                ? `${activeClass} scale-110`
+                : 'border-slate-500 bg-slate-900/80'
+            }`}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+      {/* Top Fighting Game HUD Bar */}
+      <div className="safe-top relative flex w-full flex-col gap-1 px-2.5 pt-2 sm:px-5">
+        {/* Persistent Live Score & Utility Bar */}
+        <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+          <div className="flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-slate-950/75 px-2.5 py-0.5 text-cyan-200 backdrop-blur-sm">
+            <Zap className="h-3 w-3 text-amber-300" />
+            <span>M{roomState.matchNumber || 1}</span>
+            <span className="text-slate-500">•</span>
+            <span className={roomState.isFinalRound ? 'text-yellow-300' : 'text-amber-300'}>
+              {roomState.isFinalRound ? 'FINAL' : `R${roomState.roundNumber}`}
+            </span>
+          </div>
+
+          {/* Persistent Best-of-3 Match/Sets Score Counter */}
+          <div className="rounded-full border border-amber-400/50 bg-slate-950/85 px-4 py-0.5 font-display text-xs tracking-wider text-white shadow-lg backdrop-blur-sm sm:text-sm">
+            <span className="mr-1.5 text-[10px] text-slate-400">SETS:</span>
+            <span className="text-cyan-300">
+              {p0?.nickname || 'P1'} {p0?.setsWon ?? 0}
+            </span>
+            <span className="mx-2 text-slate-500">—</span>
+            <span className="text-amber-300">
+              {p1?.setsWon ?? 0} {p1?.nickname || 'P2'}
+            </span>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1">
+            <div className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950/75 px-2 py-0.5 text-[10px]">
+              <span className={`h-2 w-2 rounded-full ${pingDot}`} />
+              <span>{pingMs}ms</span>
+            </div>
+            <button
+              type="button"
+              onClick={onToggleEmoteWheel}
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-cyan-400/40 bg-slate-950/80 text-cyan-200 hover:bg-cyan-500/20"
+              title="Rayalaseema Emote / Slang Wheel (E)"
+            >
+              <MessageCircle className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleMute();
+                setShowVol(!showVol);
+              }}
+              className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700 bg-slate-950/80 text-slate-200 hover:border-cyan-400"
+              title="Mute / Unmute"
+            >
+              {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              onClick={onSwitchFighter}
+              className="hidden items-center gap-1 rounded-full border border-slate-700 bg-slate-950/80 px-2 py-0.5 text-[9px] text-slate-200 hover:border-amber-300 sm:flex"
+            >
+              <RefreshCw className="h-2.5 w-2.5" />
+              Switch Fighter
+            </button>
+            <button
+              type="button"
+              onClick={onExitRoom}
+              className="flex items-center gap-1 rounded-full border border-red-500/40 bg-red-950/70 px-2 py-0.5 text-[9px] text-red-200 hover:bg-red-500/30"
+            >
+              <LogOut className="h-2.5 w-2.5" />
+              Exit Room
+            </button>
+          </div>
+        </div>
+
+        {/* Health + 440V Surge Bars */}
+        <div className="mt-0.5 grid grid-cols-[1fr_auto_1fr] items-start gap-2 sm:gap-4">
+          {/* Player 1 Bar */}
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2">
+                <span className="font-display text-xs font-bold uppercase tracking-wider text-white sm:text-base">
+                  {f0?.shortName} {mySlot === 0 && <span className="text-[10px] text-cyan-300">(YOU)</span>}
+                </span>
+                {renderRoundDots(
+                  p0?.roundWins ?? 0,
+                  'border-cyan-200 bg-cyan-300 shadow-[0_0_10px_#22d3ee]'
+                )}
+              </div>
+              {p0 && p0.comboCount >= 2 && (
+                <span className="font-hud text-xs font-bold text-amber-300">
+                  {p0.comboCount} HIT!
+                </span>
+              )}
+            </div>
+            <div className="hud-skew h-4 w-full overflow-hidden rounded-sm border border-cyan-300/60 bg-slate-950/85 p-0.5 sm:h-5">
+              <div
+                className="h-full bg-gradient-to-r from-cyan-500 via-sky-400 to-emerald-300 transition-all duration-100"
+                style={{ width: `${hp0Pct}%` }}
+              />
+            </div>
+            {/* 440V Surge Bar */}
+            <div className="flex items-center gap-1.5">
+              <div
+                className={`hud-skew h-2 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 ${
+                  surge0Pct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
+                }`}
+              >
+                <div
+                  className="h-full bg-gradient-to-r from-blue-500 via-cyan-300 to-yellow-300 transition-all duration-150"
+                  style={{ width: `${surge0Pct}%` }}
+                />
+              </div>
+              <span
+                className={`font-hud text-[9px] font-bold uppercase tracking-wider ${
+                  surge0Pct >= 100 ? 'text-yellow-300' : 'text-cyan-200/80'
+                }`}
+              >
+                {config.specialMeterLabel} {Math.floor(surge0Pct)}%
+              </span>
+            </div>
+          </div>
+
+          {/* Center Round Timer */}
+          <div className="flex h-11 w-12 flex-col items-center justify-center rounded-xl border-2 border-amber-400/70 bg-slate-950/90 shadow-[0_0_20px_rgba(250,204,21,0.3)] sm:h-13 sm:w-14">
+            <span className="font-display text-2xl font-bold leading-none text-amber-300 sm:text-3xl">
+              {roomState.roundTimer}
+            </span>
+          </div>
+
+          {/* Player 2 Bar */}
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between px-1">
+              {p1 && p1.comboCount >= 2 ? (
+                <span className="font-hud text-xs font-bold text-amber-300">
+                  {p1.comboCount} HIT!
+                </span>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                {renderRoundDots(
+                  p1?.roundWins ?? 0,
+                  'border-amber-200 bg-amber-300 shadow-[0_0_10px_#facc15]',
+                  true
+                )}
+                <span className="font-display text-xs font-bold uppercase tracking-wider text-white sm:text-base">
+                  {mySlot === 1 && <span className="text-[10px] text-amber-300">(YOU) </span>}
+                  {f1?.shortName}
+                </span>
+              </div>
+            </div>
+            <div className="hud-skew h-4 w-full overflow-hidden rounded-sm border border-amber-300/60 bg-slate-950/85 p-0.5 sm:h-5">
+              <div
+                className="ml-auto h-full bg-gradient-to-l from-amber-500 via-orange-400 to-rose-400 transition-all duration-100"
+                style={{ width: `${hp1Pct}%` }}
+              />
+            </div>
+            {/* 440V Surge Bar */}
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`font-hud text-[9px] font-bold uppercase tracking-wider ${
+                  surge1Pct >= 100 ? 'text-yellow-300' : 'text-amber-200/80'
+                }`}
+              >
+                {Math.floor(surge1Pct)}% {config.specialMeterLabel}
+              </span>
+              <div
+                className={`hud-skew h-2 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 ${
+                  surge1Pct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
+                }`}
+              >
+                <div
+                  className="ml-auto h-full bg-gradient-to-l from-amber-500 via-yellow-300 to-cyan-200 transition-all duration-150"
+                  style={{ width: `${surge1Pct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Floating Rayalaseema Slang & Combo Popups */}
+      <div className="pointer-events-none absolute inset-x-0 top-[30%] flex flex-col items-center">
+        {popups.slice(-2).map((p) => (
+          <div
+            key={p.id}
+            className="animate-float-pop absolute left-1/2 whitespace-nowrap font-display text-xl font-bold uppercase italic tracking-wider sm:text-3xl"
+            style={{
+              color: p.color,
+              textShadow: '0 2px 16px rgba(0,0,0,0.95), 0 0 18px rgba(34,211,238,0.55)',
+            }}
+          >
+            {p.text}
+          </div>
+        ))}
+      </div>
+
+      {/* Dramatic Round / KO Banner */}
+      {roomState.bannerText && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          <div
+            className={`animate-banner-slam rounded-2xl border-2 px-8 py-3 text-center shadow-[0_0_60px_rgba(0,0,0,0.85)] backdrop-blur-sm ${
+              isKO
+                ? 'border-yellow-300 bg-gradient-to-r from-red-700/90 via-amber-600/90 to-red-700/90'
+                : 'border-cyan-300 bg-slate-950/85'
+            }`}
+          >
+            <div className="font-display text-4xl font-bold uppercase tracking-widest text-white drop-shadow-[0_0_24px_rgba(250,204,21,0.8)] sm:text-6xl">
+              {roomState.bannerText}
+            </div>
+            {roomState.bannerSubtext && (
+              <div className="mt-1 font-hud text-sm font-bold uppercase tracking-[0.2em] text-yellow-200 sm:text-lg">
+                {roomState.bannerSubtext}
+              </div>
+            )}
+            {roomState.roundPhase === 'ko_banner' && (
+              <div className="mt-1 text-[11px] font-semibold uppercase tracking-widest text-white/90">
+                Auto-starting Round {roomState.roundNumber + 1}...
+              </div>
+            )}
+            {roomState.roundPhase === 'match_winner' && (
+              <div className="mt-1 text-[11px] font-semibold uppercase tracking-widest text-cyan-200">
+                Next Best-of-3 Match starting automatically...
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Emote / Slang Wheel Overlay */}
+      {emoteWheelOpen && (
+        <div className="pointer-events-auto fixed bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-2xl border border-cyan-400/50 bg-slate-950/90 p-2.5 shadow-2xl backdrop-blur-xl">
+          <div className="mb-1.5 text-center font-hud text-[10px] font-bold uppercase tracking-widest text-amber-300">
+            Rayalaseema Quick Slang
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {config.emotes.map((em) => (
+              <button
+                key={em.id}
+                type="button"
+                onClick={() => {
+                  onSendEmote(em.text);
+                  onToggleEmoteWheel();
+                }}
+                className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:border-amber-300 hover:bg-amber-400/20"
+              >
+                {em.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div />
+    </div>
+  );
+};

@@ -1,0 +1,146 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  width: 100dvw;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #050b14;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+/* Allow normal scrolling and text selection inside Developer CMS */
+.cms-scroll-area {
+  touch-action: auto !important;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  overscroll-behavior: auto !important;
+}
+
+@keyframes voltPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 18px rgba(34, 211, 238, 0.55), inset 0 0 12px rgba(250, 204, 21, 0.35);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow: 0 0 36px rgba(34, 211, 238, 0.95), 0 0 58px rgba(250, 204, 21, 0.5),
+      inset 0 0 18px rgba(250, 204, 21, 0.65);
+    filter: brightness(1.18);
+  }
+}
+
+.volt-ready-glow {
+  animation: voltPulse 0.72s ease-in-out infinite;
+}
+
+@keyframes rotatePhone {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+  55%,
+  85% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-rotate-phone {
+  animation: rotatePhone 2.4s ease-in-out infinite;
+}
+
+@keyframes bannerSlam {
+  0% {
+    transform: scale(1.85) skewX(-8deg);
+    opacity: 0;
+  }
+  40% {
+    transform: scale(0.96) skewX(-8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) skewX(-8deg);
+    opacity: 1;
+  }
+}
+
+.animate-banner-slam {
+  animation: bannerSlam 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.25) forwards;
+}
+
+@keyframes floatPop {
+  0% {
+    transform: translate(-50%, 6px) scale(0.75);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(-50%, -8px) scale(1.06);
+    opacity: 1;
+  }
+  80% {
+    transform: translate(-50%, -26px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -44px) scale(0.92);
+    opacity: 0;
+  }
+}
+
+.animate-float-pop {
+  animation: floatPop 1.35s ease-out forwards;
+}
+
+@keyframes speechBob {
+  0%,
+  100% {
+    transform: translate(-50%, 0px);
+  }
+  50% {
+    transform: translate(-50%, -4px);
+  }
+}
+
+.animate-speech-bob {
+  animation: speechBob 1.5s ease-in-out infinite;
+}
+
+/* Skewed fighting-game HUD panel */
+.hud-skew {
+  transform: skewX(-12deg);
+}
+
+.hud-unskew {
+  transform: skewX(12deg);
+}
+
+/* Safe area padding helpers for notched landscape phones */
+.safe-left {
+  left: max(0.9rem, env(safe-area-inset-left));
+}
+.safe-right {
+  right: max(0.9rem, env(safe-area-inset-right));
+}
+.safe-bottom {
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+.safe-top {
+  top: max(0.5rem, env(safe-area-inset-top));
+}

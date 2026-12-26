@@ -4,9 +4,11 @@ let sharedSocket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!sharedSocket) {
-    const serverUrl = import.meta.env.VITE_SERVER_URL || undefined;
+    const envUrl = import.meta.env.VITE_SERVER_URL?.trim();
+    const serverUrl =
+      envUrl || (typeof window !== 'undefined' ? window.location.origin : undefined);
     sharedSocket = io(serverUrl, {
-      // HTTP polling first -> instant mobile connect behind 4G/5G proxies -> upgrades to WebSocket cleanly!
+      // HTTP polling first -> instant mobile connect behind 4G/5G proxies -> upgrades cleanly to wss:// WebSocket!
       transports: ['polling', 'websocket'],
       autoConnect: true,
       timeout: 12000,

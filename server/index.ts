@@ -18,17 +18,26 @@ dotenv.config();
 ensureDirs();
 
 const PORT = Number(process.env.PORT || 3001);
-const ADMIN_PIN = process.env.ADMIN_PIN || '4400';
+const ADMIN_PIN = (process.env.ADMIN_PIN || '').trim() || '4400';
+const CORS_ORIGINS = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+const corsOption = CORS_ORIGINS.length > 0 ? CORS_ORIGINS : true;
+
+if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_PIN) {
+  console.warn('[SECURITY] ADMIN_PIN env var not set in production! Set ADMIN_PIN in Railway Variables.');
+}
 
 const app = express();
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
-  cors: { origin: true, credentials: true },
+  cors: { origin: corsOption, credentials: true },
   pingInterval: 5000,
   pingTimeout: 10000,
 });
 
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: corsOption, credentials: true }));
 app.use(express.json({ limit: '5mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '1h' }));
 
@@ -106,17 +115,23 @@ const upload = multer({
   },
 });
 
-// ---- Public API ----
+// ---- Public API & Railway Healthchecks ----
+const healthPayload = () => ({
+  ok: true,
+  rooms: roomManager.getAllRooms().length,
+  uptime: process.uptime(),
+  ttsProviders: {
+    elevenlabs: Boolean(process.env.ELEVENLABS_API_KEY),
+    google: Boolean(process.env.GOOGLE_TTS_API_KEY),
+  },
+});
+
+app.get('/health', (_req, res) => {
+  res.status(200).json(healthPayload());
+});
+
 app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: true,
-    rooms: roomManager.getAllRooms().length,
-    uptime: process.uptime(),
-    ttsProviders: {
-      elevenlabs: Boolean(process.env.ELEVENLABS_API_KEY),
-      google: Boolean(process.env.GOOGLE_TTS_API_KEY),
-    },
-  });
+  res.status(200).json(healthPayload());
 });
 
 app.get('/api/bootstrap', (_req, res) => {
@@ -503,6 +518,6 @@ if (fs.existsSync(appDist)) {
 }
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`\n⚡ SKUCET Volt Clash 3D server running on http://localhost:${PORT}`);
-  console.log(`   Admin CMS PIN: ${ADMIN_PIN} (route: /dev-admin)`);
+  console.log(`\n⚡ SKUCET Volt Clash 3D server running on http://0.0.0.0:${PORT}`);
+  console.log(`   Admin CMS route: /dev-admin (PIN configured via ADMIN_PIN env var)`);
 });

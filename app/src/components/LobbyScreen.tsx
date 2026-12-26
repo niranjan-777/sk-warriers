@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Zap, Users, ArrowRight, PlusCircle, Bot } from 'lucide-react';
+import { Volume2, VolumeX, Zap, Users, ArrowRight, PlusCircle, Bot, Gauge } from 'lucide-react';
 import { GameConfig } from '../types';
+import { QualityPreset } from '../utils/quality';
 
 interface LobbyScreenProps {
   config: GameConfig;
   pingMs: number;
   connected: boolean;
   muted: boolean;
+  quality: QualityPreset;
+  onCycleQuality: () => void;
   onToggleMute: () => void;
   onCreateRoom: (nickname: string) => void;
   onJoinRoom: (roomCode: string, nickname: string) => void;
@@ -19,6 +22,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   pingMs,
   connected,
   muted,
+  quality,
+  onCycleQuality,
   onToggleMute,
   onCreateRoom,
   onJoinRoom,
@@ -61,9 +66,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onCycleQuality}
+            className="flex items-center gap-1 rounded-full border border-cyan-400/45 bg-slate-950/75 px-2.5 py-1 text-[10px] font-bold uppercase text-cyan-200 backdrop-blur-md hover:border-amber-300"
+            title="Switch Graphics Quality (Low is fastest on phones)"
+          >
+            <Gauge className="h-3 w-3 text-amber-300" />
+            {quality.label}
+          </button>
           <div className="flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-slate-200 backdrop-blur-md">
             <span className={`h-2 w-2 rounded-full ${pingColor}`} />
-            <span>{connected ? `${pingMs} ms` : 'Connecting'}</span>
+            <span>{connected ? `${pingMs} ms` : 'Offline (AI Ready)'}</span>
           </div>
           <button
             type="button"
@@ -118,12 +132,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               Create 1v1
             </button>
 
-            {/* Play vs Computer (Man vs AI) */}
+            {/* Play vs Computer (Instant Local Zero-Lag AI — works even offline!) */}
             <button
               type="button"
-              disabled={!connected}
               onClick={() => saveAndRun(() => onStartVsComputer(nickname.trim() || 'Player'))}
-              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-fuchsia-400 px-3 py-3 font-display text-base font-bold uppercase tracking-wider text-white shadow-[0_0_24px_rgba(168,85,247,0.45)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-50"
+              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-fuchsia-400 px-3 py-3 font-display text-base font-bold uppercase tracking-wider text-white shadow-[0_0_24px_rgba(168,85,247,0.45)] transition hover:brightness-110 active:scale-[0.98]"
             >
               <Bot className="h-5 w-5" />
               VS Computer

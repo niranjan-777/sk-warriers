@@ -344,13 +344,13 @@ io.on('connection', (socket) => {
   });
 });
 
-// Authoritative 60Hz simulation loop, emitting snapshots at 30Hz (low bandwidth + silky interpolation)
+// Authoritative 60Hz simulation loop, emitting snapshots at 20Hz (cuts mobile bandwidth/CPU while 60fps lerp stays silky)
 const SIM_TICK_MS = 1000 / 60;
 let tickCounter = 0;
 setInterval(() => {
   roomManager.tick(1 / 60);
   tickCounter += 1;
-  if (tickCounter % 2 === 0) {
+  if (tickCounter % 3 === 0) {
     for (const room of roomManager.getAllRooms()) {
       if (room.phase === 'fighting' || room.events.length > 0) {
         io.to(room.code).emit('room:state', serializeRoom(room, true));

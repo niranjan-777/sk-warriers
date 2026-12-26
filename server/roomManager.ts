@@ -138,7 +138,8 @@ export class RoomManager {
     if (opts.difficulty) ref.room.aiDifficulty = opts.difficulty;
     if (opts.aiFighterId && ref.room.players[1]) {
       const exists = store.getFighters().some((f) => f.id === opts.aiFighterId);
-      if (exists) ref.room.players[1].fighterId = opts.aiFighterId;
+      const takenByPlayer = ref.room.players[0]?.fighterId === opts.aiFighterId;
+      if (exists && !takenByPlayer) ref.room.players[1].fighterId = opts.aiFighterId;
     }
     ref.room.lastActivityAt = Date.now();
     return ref.room;
@@ -181,6 +182,9 @@ export class RoomManager {
     if (!ref) return undefined;
     const exists = store.getFighters().some((f) => f.id === fighterId);
     if (!exists) return ref.room;
+    // Prevent both players (or player & CPU) from picking the exact same character
+    const opponent = ref.room.players[1 - ref.slot];
+    if (opponent && opponent.fighterId === fighterId) return ref.room;
     const player = ref.room.players[ref.slot];
     if (player) {
       player.fighterId = fighterId;

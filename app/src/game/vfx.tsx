@@ -21,6 +21,7 @@ interface ElectricalVfxProps {
   onPrune: (ids: number[]) => void;
   dangerSparkPulse: number;
   stageId: string;
+  sparkMultiplier?: number;
 }
 
 function buildLightningPoints(
@@ -44,16 +45,21 @@ function buildLightningPoints(
 }
 
 /**
- * Renders 12 distinct true-3D 440V special effect bursts (plus crisp hit/block/KO bursts).
+ * Renders 12 distinct true-3D 440V special effect bursts + crisp white-gold realistic
+ * punch hit-flares, curved slash arcs, and radial spark streaks.
  */
-export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst }> = ({ burst }) => {
+export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?: number }> = ({
+  burst,
+  sparkMultiplier = 1,
+}) => {
   const groupRef = useRef<THREE.Group>(null);
   const eff = burst.specialEffectId;
   const tx = burst.targetX !== undefined ? burst.targetX - burst.x : 2.8;
 
   const data = useMemo(() => {
     const bolts: THREE.CatmullRomCurve3[] = [];
-    const sparkCount = burst.isKO ? 28 : eff ? 22 : burst.heavy ? 16 : 9;
+    const baseSparks = burst.isKO ? 26 : eff ? 20 : burst.heavy ? 16 : 10;
+    const sparkCount = Math.max(4, Math.round(baseSparks * sparkMultiplier));
 
     if (eff === 'lightning_storm') {
       for (let i = 0; i < 6; i++) {
@@ -348,17 +354,62 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst }> = ({ burst }) 
         </group>
       )}
 
-      {/* Default core flash + ground shockwave ring */}
-      <mesh scale={0.4 + progress * (burst.isKO ? 2.4 : burst.heavy ? 1.3 : 0.7)}>
-        <sphereGeometry args={[0.38, 14, 12]} />
+      {/* Realistic bright white-gold punch impact hit-flare + crossed light streaks */}
+      <mesh scale={0.45 + progress * (burst.isKO ? 2.8 : burst.heavy ? 1.85 : 1.05)}>
+        <sphereGeometry args={[0.32, 10, 8]} />
         <meshBasicMaterial
-          color="#ffffff"
+          color="#fffbeb"
           transparent
-          opacity={fade * 0.85}
+          opacity={fade * 0.95}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
       </mesh>
+      <mesh
+        rotation={[0, 0, Math.PI * 0.22 + progress * 0.6]}
+        scale={[1.8 + progress * (burst.heavy ? 3.2 : 1.8), 0.14 * fade + 0.04, 0.1]}
+      >
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          color="#fef08a"
+          side={THREE.DoubleSide}
+          transparent
+          opacity={fade}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh
+        rotation={[0, 0, -Math.PI * 0.28 - progress * 0.4]}
+        scale={[1.5 + progress * (burst.heavy ? 2.6 : 1.5), 0.11 * fade + 0.03, 0.1]}
+      >
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          color="#ffffff"
+          side={THREE.DoubleSide}
+          transparent
+          opacity={fade * 0.9}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* Fast curved punch motion-blur slash arc */}
+      {!eff && (
+        <mesh
+          rotation={[0, 0, burst.heavy ? -0.45 + progress * 1.4 : -0.15 + progress * 0.9]}
+          scale={0.7 + progress * (burst.heavy ? 1.65 : 1.15)}
+        >
+          <torusGeometry args={[0.92, burst.heavy ? 0.065 : 0.04, 6, 18, Math.PI * 0.72]} />
+          <meshBasicMaterial
+            color={burst.heavy ? '#fde047' : '#e0f2fe'}
+            transparent
+            opacity={fade * 0.88}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+          />
+        </mesh>
+      )}
 
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
@@ -427,6 +478,7 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
   onPrune,
   dangerSparkPulse,
   stageId,
+  sparkMultiplier = 1,
 }) => {
   const prunedRef = useRef<number[]>([]);
 
@@ -445,7 +497,7 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
   return (
     <group>
       {bursts.map((b) => (
-        <SpecialEffectBurst key={b.id} burst={b} />
+        <SpecialEffectBurst key={b.id} burst={b} sparkMultiplier={sparkMultiplier} />
       ))}
 
       {stageId === 'eee_power_lab' && dangerSparkPulse > 0 && (
@@ -459,6 +511,7 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
             age: 0.08,
             maxAge: 0.45,
           }}
+          sparkMultiplier={sparkMultiplier}
         />
       )}
     </group>

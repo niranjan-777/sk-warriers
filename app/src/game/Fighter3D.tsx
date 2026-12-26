@@ -4,7 +4,7 @@ import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { FighterAnimState, FighterConfig, FighterRuntimeState } from '../types';
+import { FighterAnimState, FighterConfig, FighterRuntimeState, RoomStateSnapshot } from '../types';
 import { buildStylizedFighterRig, updateRigAnimation } from './fighterRig';
 import {
   buildHumanoidRigMap,
@@ -16,29 +16,35 @@ import { buildWeaponMeshes } from './weapons';
 interface Fighter3DProps {
   config: FighterConfig;
   runtime?: FighterRuntimeState | null;
+  roomStateRef?: React.MutableRefObject<RoomStateSnapshot | null>;
+  slot?: 0 | 1;
   previewPose?: FighterAnimState;
   positionOverride?: [number, number, number];
   facingOverride?: 1 | -1;
   showSpeechBubble?: boolean;
   isSelf?: boolean;
   disableLerp?: boolean;
+  allowCustomModel?: boolean;
 }
 
 /**
  * Supports:
- * 1) Full custom rigged `.glb`/`.gltf` model with AnimationMixer blending
- * 2) Base stylized-real Male/Female rigged body with custom head `.glb` OR custom face photo texture
- * 3) Default shipped 3D PBR articulated fighters with hand-bone attached lab weapons
+ * 1) Full custom rigged `.glb`/`.gltf`/`.fbx` model (auto-skipped on Low mobile mode to prevent crashes!)
+ * 2) Fast stylized-real Male/Female rigged body with custom head `.glb` OR custom face texture
+ * 3) Zero-Re-Render ref-driven updates via `roomStateRef` at locked 60 FPS!
  */
 export const Fighter3D: React.FC<Fighter3DProps> = ({
   config,
   runtime,
+  roomStateRef,
+  slot,
   previewPose,
   positionOverride,
   facingOverride,
   showSpeechBubble = true,
   isSelf = false,
   disableLerp = false,
+  allowCustomModel = true,
 }) => {
   const containerRef = useRef<THREE.Group>(null);
   const smoothedPos = useRef({
@@ -78,12 +84,16 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    if (!config.customModelUrl) {
+    if (!config.customModelUrl || !allowCustomModel) {
       setCustomGltf(null);
       return;
     }
     const url = config.customModelUrl;
     const isFbx = url.toLowerCase().split('?')[0].endsWith('.fbx');
+    // Timeout guard so slow/large FBX never hangs mobile browsers
+    const failTimer = window.setTimeout(() => {
+      if (!cancelled) setCustomGltf(null);
+    }, 15000);
 
     const normalizeAndMount = (scene: THREE.Group, animations: THREE.AnimationClip[]) => {
       if (cancelled) return;
@@ -164,8 +174,9 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     }
     return () => {
       cancelled = true;
+      window.clearTimeout(failTimer);
     };
-  }, [config.customModelUrl]);
+  }, [config.customModelUrl, allowCustomModel]);
 
   // Custom face texture photo swap onto base Male/Female head
   useEffect(() => {
@@ -213,12 +224,18 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     const dt = Math.min(0.05, delta);
     animTimeRef.current += dt;
 
-    const targetX = runtime?.x ?? positionOverride?.[0] ?? 0;
-    const targetY = runtime?.y ?? positionOverride?.[1] ?? 0;
-    const facing = runtime?.facing ?? facingOverride ?? 1;
-    const state: FighterAnimState = previewPose ?? runtime?.state ?? 'idle';
-    const auraActive = Boolean(runtime?.auraActive || previewPose === 'special');
-    const hitFlash = runtime?.hitFlash ?? 0;
+    // Prefer live ref read (ZERO React re-renders at 60 FPS!)
+    const live =
+      roomStateRef?.current && slot !== undefined
+        ? roomStateRef.current.players[slot]
+        : runtime;
+
+    const targetX = live?.x ?? positionOverride?.[0] ?? 0;
+    const targetY = live?.y ?? positionOverride?.[1] ?? 0;
+    const facing = live?.facing ?? facingOverride ?? 1;
+    const state: FighterAnimState = previewPose ?? live?.state ?? 'idle';
+    const auraActive = Boolean(live?.auraActive || previewPose === 'special');
+    const hitFlash = live?.hitFlash ?? 0;
 
     if (disableLerp) {
       smoothedPos.current.x = targetX;

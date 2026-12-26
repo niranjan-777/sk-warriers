@@ -4,14 +4,16 @@ let sharedSocket: Socket | null = null;
 
 export function getSocket(): Socket {
   if (!sharedSocket) {
-    // Same-origin in production or via Vite dev proxy (/socket.io)
     const serverUrl = import.meta.env.VITE_SERVER_URL || undefined;
     sharedSocket = io(serverUrl, {
-      transports: ['websocket', 'polling'],
+      // HTTP polling first -> instant mobile connect behind 4G/5G proxies -> upgrades to WebSocket cleanly!
+      transports: ['polling', 'websocket'],
       autoConnect: true,
+      timeout: 12000,
       reconnection: true,
-      reconnectionAttempts: 12,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 600,
+      reconnectionDelayMax: 3000,
     });
   }
   return sharedSocket;

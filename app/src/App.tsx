@@ -8,6 +8,7 @@ import { Preloader } from './components/Preloader';
 import { RotateOverlay } from './components/RotateOverlay';
 import { TouchControls } from './components/TouchControls';
 import { ArenaCanvas } from './game/ArenaCanvas';
+import { LocalAiEngine } from './game/localAiEngine';
 import { getSocket } from './net/socket';
 import {
   AiDifficulty,
@@ -18,6 +19,13 @@ import {
   RoomStateSnapshot,
   StageId,
 } from './types';
+import {
+  detectDefaultQuality,
+  nextQualityLevel,
+  QUALITY_PRESETS,
+  QualityLevel,
+  saveQualityLevel,
+} from './utils/quality';
 
 const EMPTY_INPUT: PlayerInput = {
   left: false,
@@ -37,6 +45,8 @@ function GameShell() {
   const [pingMs, setPingMs] = useState(24);
   const [muted, setMuted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [qualityLevel, setQualityLevel] = useState<QualityLevel>(() => detectDefaultQuality());
+  const quality = QUALITY_PRESETS[qualityLevel];
 
   const [roomState, setRoomState] = useState<RoomStateSnapshot | null>(null);
   const [mySlot, setMySlot] = useState<0 | 1 | null>(null);
@@ -48,6 +58,7 @@ function GameShell() {
   const [popups, setPopups] = useState<SlangPopup[]>([]);
   const [incomingEvents, setIncomingEvents] = useState<CombatEvent[]>([]);
   const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+  const [impactFlash, setImpactFlash] = useState<0 | 1 | 2>(0); // 0 none, 1 light, 2 heavy
 
   const inputRef = useRef<PlayerInput>({ ...EMPTY_INPUT });
   const seqRef = useRef(0);
@@ -55,10 +66,23 @@ function GameShell() {
   const fightersRef = useRef<FighterConfig[]>([]);
   const roomRef = useRef<RoomStateSnapshot | null>(null);
   const mySlotRef = useRef<0 | 1 | null>(null);
+  const localAiRef = useRef<LocalAiEngine | null>(null);
+  const lastHudPushRef = useRef(0);
+  const lastMatchWinnerRef = useRef<number>(-1);
 
   fightersRef.current = fighters;
-  roomRef.current = roomState;
   mySlotRef.current = mySlot;
+
+  const triggerImpactFlash = useCallback((heavy: boolean) => {
+    setImpactFlash(heavy ? 2 : 1);
+    window.setTimeout(() => setImpactFlash(0), heavy ? 115 : 65);
+  }, []);
+
+  const cycleQuality = () => {
+    const next = nextQualityLevel(qualityLevel);
+    setQualityLevel(next);
+    saveQualityLevel(next);
+  };
 
   // Fetch initial bootstrap config & fighters
   useEffect(() => {
@@ -67,34 +91,37 @@ function GameShell() {
       .then(async (data: { config: GameConfig; fighters: FighterConfig[] }) => {
         setConfig(data.config);
         setFighters(data.fighters);
-        setPreloadPct(55);
-        setPreloadLabel('Caching fighters & audio clips...');
-        // Preload any custom audio clips
-        const urls = data.fighters.flatMap((f) =>
-          Object.values(f.voices || {})
-            .map((v) => v?.audioUrl)
-            .filter(Boolean)
-        ) as string[];
-        await Promise.allSettled(urls.slice(0, 12).map((u) => audioEngine.preloadClip(u)));
-        setPreloadPct(88);
-        setPreloadLabel('Warming WebGL shaders...');
+        setPreloadPct(62);
+        setPreloadLabel('Caching fighters...');
+        if (quality.level !== 'low') {
+          const urls = data.fighters.flatMap((f) =>
+            Object.values(f.voices || {})
+              .map((v) => v?.audioUrl)
+              .filter(Boolean)
+          ) as string[];
+          await Promise.allSettled(urls.slice(0, 8).map((u) => audioEngine.preloadClip(u)));
+        }
+        setPreloadPct(90);
+        setPreloadLabel('Warming 3D arena...');
       })
       .catch(() => {
         setPreloadLabel('Waiting for server connection...');
       });
-  }, []);
+  }, [quality.level]);
 
   // Dismiss preloader smoothly once scene is created & data loaded
   useEffect(() => {
     if (config && fighters.length > 0 && sceneReady) {
       setPreloadPct(100);
       setPreloadLabel('440V Ready!');
-      const t = window.setTimeout(() => setPreloaderDone(true), 420);
+      const t = window.setTimeout(() => setPreloaderDone(true), 320);
       return () => window.clearTimeout(t);
     }
   }, [config, fighters.length, sceneReady]);
 
-  // Process combat events for sound effects, bass-boosted voices, and slang popups
+  // Exact Voice Rule enforced here:
+  // - Light & Heavy Punches: STRICTLY punch/clang SFX ONLY (NO voice grunts!)
+  // - Voice lines ONLY on: (1) Round Intro, (2) 440V Special Attack, (3) Final Match Winner (Best-of-3 win)
   const handleEvents = useCallback((events: CombatEvent[], state: RoomStateSnapshot) => {
     if (!events || events.length === 0) return;
     setIncomingEvents(events);
@@ -103,8 +130,8 @@ function GameShell() {
     for (const evt of events) {
       if (seenAudioEventIds.current.has(evt.id)) continue;
       seenAudioEventIds.current.add(evt.id);
-      if (seenAudioEventIds.current.size > 200) {
-        seenAudioEventIds.current = new Set(Array.from(seenAudioEventIds.current).slice(-60));
+      if (seenAudioEventIds.current.size > 160) {
+        seenAudioEventIds.current = new Set(Array.from(seenAudioEventIds.current).slice(-50));
       }
 
       const attacker =
@@ -114,10 +141,8 @@ function GameShell() {
         : undefined;
 
       if (evt.type === 'hit' || evt.type === 'counter_shock') {
+        // Strictly punch/impact SFX only — NO voice grunt!
         audioEngine.playHit(Boolean(evt.heavy));
-        if (evt.heavy && Math.random() < 0.55) {
-          audioEngine.playFighterVoice(attackerCfg, 'attack');
-        }
         if (evt.text) {
           newPopups.push({
             id: evt.id,
@@ -134,20 +159,20 @@ function GameShell() {
       } else if (evt.type === 'dash') {
         audioEngine.playDash();
       } else if (evt.type === 'special_start') {
+        // (2) 440V Special Attack voice + custom special SFX
         audioEngine.playSpecialEffectSfx(attackerCfg);
         audioEngine.playFighterVoice(attackerCfg, 'special');
         if (evt.text) {
           newPopups.push({ id: evt.id, text: evt.text, color: evt.color || '#facc15' });
         }
       } else if (evt.type === 'round_intro') {
+        // (1) Round Intro voice
         const myP = mySlotRef.current !== null ? state.players[mySlotRef.current] : state.players[0];
         const myCfg = myP ? fightersRef.current.find((f) => f.id === myP.fighterId) : undefined;
         audioEngine.playFighterVoice(myCfg, 'intro');
       } else if (evt.type === 'ko') {
+        // KO bass explosion SFX (final match winner voice triggers cleanly on match_winner phase)
         audioEngine.playKO();
-        audioEngine.playFighterVoice(attackerCfg, 'ko');
-      } else if (evt.type === 'emote' && evt.text) {
-        audioEngine.speakFallback(evt.text, attackerCfg?.gender || 'male', attackerCfg?.voicePitch);
       }
     }
 
@@ -156,9 +181,99 @@ function GameShell() {
       window.setTimeout(() => {
         const dropIds = new Set(newPopups.map((p) => p.id));
         setPopups((prev) => prev.filter((p) => !dropIds.has(p.id)));
-      }, 1400);
+      }, 1350);
     }
   }, []);
+
+  // (3) Play Final Match Winner voice ONCE when Best-of-3 match is won
+  const checkMatchWinnerVoice = useCallback((snap: RoomStateSnapshot) => {
+    if (snap.roundPhase === 'match_winner' && snap.matchWinnerSlot !== null) {
+      const marker = snap.matchNumber * 10 + snap.matchWinnerSlot;
+      if (lastMatchWinnerRef.current !== marker) {
+        lastMatchWinnerRef.current = marker;
+        const winner = snap.players[snap.matchWinnerSlot];
+        const wCfg = winner ? fightersRef.current.find((f) => f.id === winner.fighterId) : undefined;
+        audioEngine.playFighterVoice(wCfg, 'ko');
+      }
+    }
+  }, []);
+
+  // Throttled HUD snapshot setter: keeps 3D running at 60 FPS via roomRef with ZERO 30Hz React spam!
+  const applySnapshot = useCallback(
+    (snap: RoomStateSnapshot, forceHud = false) => {
+      const prev = roomRef.current;
+      roomRef.current = snap;
+      checkMatchWinnerVoice(snap);
+      if (snap.events?.length) {
+        handleEvents(snap.events, snap);
+      }
+      const now = performance.now();
+      const majorChange =
+        forceHud ||
+        !prev ||
+        prev.phase !== snap.phase ||
+        prev.roundPhase !== snap.roundPhase ||
+        prev.roundNumber !== snap.roundNumber ||
+        prev.matchNumber !== snap.matchNumber ||
+        prev.bannerText !== snap.bannerText ||
+        prev.stageId !== snap.stageId ||
+        prev.players[0]?.fighterId !== snap.players[0]?.fighterId ||
+        prev.players[1]?.fighterId !== snap.players[1]?.fighterId ||
+        prev.players[0]?.ready !== snap.players[0]?.ready ||
+        prev.players[1]?.ready !== snap.players[1]?.ready ||
+        Math.round(prev.players[0]?.hp || 0) !== Math.round(snap.players[0]?.hp || 0) ||
+        Math.round(prev.players[1]?.hp || 0) !== Math.round(snap.players[1]?.hp || 0);
+
+      if (majorChange || now - lastHudPushRef.current >= 100) {
+        lastHudPushRef.current = now;
+        setRoomState({ ...snap, players: [snap.players[0] ? { ...snap.players[0] } : null, snap.players[1] ? { ...snap.players[1] } : null] });
+      }
+    },
+    [checkMatchWinnerVoice, handleEvents]
+  );
+
+  // Zero-lag local VS Computer 60Hz loop (runs ONLY when localAiRef is active)
+  useEffect(() => {
+    let raf = 0;
+    let lastTime = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.04, (now - lastTime) / 1000);
+      lastTime = now;
+      const ai = localAiRef.current;
+      if (ai && ai.snapshot.phase === 'fighting') {
+        ai.step(dt);
+        const events = ai.flushEvents();
+        if (events.length > 0) {
+          ai.snapshot.events = events;
+          applySnapshot(ai.snapshot, false);
+          ai.snapshot.events = [];
+        } else {
+          roomRef.current = ai.snapshot;
+          checkMatchWinnerVoice(ai.snapshot);
+          if (now - lastHudPushRef.current >= 100) {
+            lastHudPushRef.current = now;
+            setRoomState({
+              ...ai.snapshot,
+              players: [
+                ai.snapshot.players[0] ? { ...ai.snapshot.players[0] } : null,
+                ai.snapshot.players[1] ? { ...ai.snapshot.players[1] } : null,
+              ],
+            });
+          }
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [applySnapshot, checkMatchWinnerVoice]);
+
+  // Keep local AI catalog fresh on live CMS updates
+  useEffect(() => {
+    if (localAiRef.current && config && fighters.length > 0) {
+      localAiRef.current.updateCatalog(config, fighters);
+    }
+  }, [config, fighters]);
 
   // Socket.io connection, live hot-reload CMS updates & ping monitor
   useEffect(() => {
@@ -171,10 +286,8 @@ function GameShell() {
       if (payload?.fighters) setFighters(payload.fighters);
     };
     const onRoomState = (snap: RoomStateSnapshot) => {
-      setRoomState(snap);
-      if (snap.events?.length) {
-        handleEvents(snap.events, snap);
-      }
+      if (localAiRef.current) return; // ignore socket rooms during local AI mode
+      applySnapshot(snap, false);
     };
 
     socket.on('connect', onConnect);
@@ -189,7 +302,7 @@ function GameShell() {
       socket.emit('ping:check', start, () => {
         setPingMs(Math.max(1, Math.round(performance.now() - start)));
       });
-    }, 2500);
+    }, 3000);
 
     return () => {
       socket.off('connect', onConnect);
@@ -198,10 +311,27 @@ function GameShell() {
       socket.off('room:state', onRoomState);
       window.clearInterval(pingTimer);
     };
-  }, [handleEvents]);
+  }, [applySnapshot]);
 
-  // Send player inputs reliably during active fight
+  // Send player inputs (local AI = 0ms instant, online = Socket.io)
   const sendInput = useCallback(() => {
+    if (localAiRef.current) {
+      const inp = inputRef.current;
+      (Object.keys(inp) as (keyof PlayerInput)[]).forEach((k) => {
+        if (k === 'left' || k === 'right' || k === 'block') {
+          localAiRef.current!.setInput(k, inp[k]);
+        } else if (inp[k]) {
+          localAiRef.current!.setInput(k, true);
+        }
+      });
+      inputRef.current.jump = false;
+      inputRef.current.light = false;
+      inputRef.current.heavy = false;
+      inputRef.current.dash = false;
+      inputRef.current.special = false;
+      return;
+    }
+
     const socket = getSocket();
     if (!socket.connected || roomRef.current?.phase !== 'fighting') return;
     seqRef.current += 1;
@@ -209,7 +339,6 @@ function GameShell() {
       seq: seqRef.current,
       input: inputRef.current,
     });
-    // Reset edge triggers immediately after transmitting
     inputRef.current.jump = false;
     inputRef.current.light = false;
     inputRef.current.heavy = false;
@@ -226,18 +355,18 @@ function GameShell() {
     [sendInput]
   );
 
-  // Periodic movement sync while keys held
+  // Periodic online movement sync while keys held
   useEffect(() => {
     const interval = window.setInterval(() => {
-      if (roomRef.current?.phase === 'fighting') {
+      if (!localAiRef.current && roomRef.current?.phase === 'fighting') {
         const { left, right, block } = inputRef.current;
         if (left || right || block) sendInput();
       }
-    }, 45);
+    }, 50);
     return () => window.clearInterval(interval);
   }, [sendInput]);
 
-  // Desktop keyboard controls (WASD / Arrows + J/K/L + Shift + E emote wheel)
+  // Desktop keyboard controls
   useEffect(() => {
     const mapKey = (code: string): keyof PlayerInput | 'emote' | null => {
       if (code === 'KeyA' || code === 'ArrowLeft') return 'left';
@@ -292,6 +421,7 @@ function GameShell() {
 
   const handleCreateRoom = (nickname: string) => {
     setErrorMsg(null);
+    localAiRef.current = null;
     audioEngine.ensureUnlocked();
     audioEngine.startBgm();
     getSocket().emit(
@@ -303,35 +433,36 @@ function GameShell() {
           return;
         }
         setMySlot(res.slot ?? 0);
-        setRoomState(res.state);
+        applySnapshot(res.state, true);
       }
     );
   };
 
+  // Instant 0ms Local Client-Side VS Computer (zero server lag, works offline!)
   const handleStartVsComputer = (nickname: string) => {
+    if (!config || fighters.length === 0) return;
     setErrorMsg(null);
     audioEngine.ensureUnlocked();
     audioEngine.startBgm();
-    getSocket().emit(
-      'room:create_ai',
-      { nickname, difficulty: 'medium', fighterId: fighters[0]?.id },
-      (res: { ok?: boolean; slot?: 0 | 1; state?: RoomStateSnapshot; error?: string }) => {
-        if (!res?.ok || !res.state) {
-          setErrorMsg(res?.error || 'Could not start VS Computer mode.');
-          return;
-        }
-        setMySlot(res.slot ?? 0);
-        setRoomState(res.state);
-      }
-    );
+    const ai = new LocalAiEngine(config, fighters, nickname, 'medium');
+    localAiRef.current = ai;
+    setMySlot(0);
+    lastMatchWinnerRef.current = -1;
+    applySnapshot(ai.snapshot, true);
   };
 
   const handleSetAiConfig = (opts: { difficulty?: AiDifficulty; aiFighterId?: string }) => {
+    if (localAiRef.current) {
+      localAiRef.current.setAiConfig(opts);
+      applySnapshot(localAiRef.current.snapshot, true);
+      return;
+    }
     getSocket().emit('room:ai_config', opts);
   };
 
   const handleJoinRoom = (roomCode: string, nickname: string) => {
     setErrorMsg(null);
+    localAiRef.current = null;
     audioEngine.ensureUnlocked();
     audioEngine.startBgm();
     getSocket().emit(
@@ -343,40 +474,74 @@ function GameShell() {
           return;
         }
         setMySlot(res.slot ?? 1);
-        setRoomState(res.state);
+        applySnapshot(res.state, true);
       }
     );
   };
 
   const handleSelectFighter = (fighterId: string) => {
     audioEngine.ensureUnlocked();
+    if (localAiRef.current) {
+      localAiRef.current.selectFighter(fighterId);
+      applySnapshot(localAiRef.current.snapshot, true);
+      return;
+    }
     getSocket().emit('room:select_fighter', { fighterId });
-    const f = fighters.find((x) => x.id === fighterId);
-    audioEngine.playFighterVoice(f, 'select');
   };
 
   const handleSelectStage = (stageId: StageId) => {
+    if (localAiRef.current) {
+      localAiRef.current.selectStage(stageId);
+      applySnapshot(localAiRef.current.snapshot, true);
+      return;
+    }
     getSocket().emit('room:select_stage', { stageId });
   };
 
   const handleToggleReady = (ready: boolean) => {
     audioEngine.ensureUnlocked();
+    if (localAiRef.current) {
+      if (ready) localAiRef.current.startMatch();
+      const events = localAiRef.current.flushEvents();
+      localAiRef.current.snapshot.events = events;
+      applySnapshot(localAiRef.current.snapshot, true);
+      localAiRef.current.snapshot.events = [];
+      return;
+    }
     getSocket().emit('room:ready', { ready });
   };
 
   const handleSwitchFighter = () => {
     setEmoteWheelOpen(false);
+    if (localAiRef.current) {
+      localAiRef.current.switchFighter();
+      applySnapshot(localAiRef.current.snapshot, true);
+      return;
+    }
     getSocket().emit('room:switch_fighter');
   };
 
   const handleExitRoom = () => {
     setEmoteWheelOpen(false);
+    if (localAiRef.current) {
+      localAiRef.current = null;
+      roomRef.current = null;
+      setRoomState(null);
+      setMySlot(null);
+      return;
+    }
     getSocket().emit('room:leave');
+    roomRef.current = null;
     setRoomState(null);
     setMySlot(null);
   };
 
   const handleSendEmote = (text: string) => {
+    if (localAiRef.current) {
+      localAiRef.current.triggerEmote(text);
+      applySnapshot(localAiRef.current.snapshot, true);
+      return;
+    }
     getSocket().emit('room:emote', { text });
   };
 
@@ -385,27 +550,45 @@ function GameShell() {
 
   return (
     <div className="relative h-[100dvh] w-[100dvw] overflow-hidden bg-[#050b14]">
-      {/* Live 3D WebGL Arena always rendered underneath for instant transitions */}
+      {/* Live 3D WebGL Arena driven by roomRef (ZERO 30Hz React re-renders!) */}
       {config && fighters.length > 0 && (
         <ArenaCanvas
           config={config}
           fighters={fighters}
           roomState={roomState}
+          roomStateRef={roomRef}
           mySlot={mySlot}
+          quality={quality}
           lobbyShowcase={!roomState || roomState.phase === 'lobby'}
           stageIdOverride={roomState?.stageId}
           incomingEvents={incomingEvents}
+          onImpactFlash={triggerImpactFlash}
           onSceneReady={() => setSceneReady(true)}
         />
       )}
 
-      {/* Lobby Screen (No Room Joined) */}
+      {/* Subtle realistic white-gold screen impact flash on punches/specials/KO */}
+      {impactFlash > 0 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-75"
+          style={{
+            background:
+              impactFlash === 2
+                ? 'radial-gradient(circle, rgba(254,240,138,0.45) 0%, rgba(255,255,255,0.18) 60%, transparent 100%)'
+                : 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 70%)',
+          }}
+        />
+      )}
+
+      {/* Lobby Screen */}
       {config && !roomState && (
         <LobbyScreen
           config={config}
           pingMs={pingMs}
           connected={connected}
           muted={muted}
+          quality={quality}
+          onCycleQuality={cycleQuality}
           onToggleMute={toggleMute}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
@@ -421,7 +604,7 @@ function GameShell() {
           fighters={fighters}
           roomState={roomState}
           mySlot={mySlot}
-          pingMs={pingMs}
+          pingMs={localAiRef.current ? 0 : pingMs}
           muted={muted}
           onToggleMute={toggleMute}
           onSelectFighter={handleSelectFighter}
@@ -432,7 +615,7 @@ function GameShell() {
         />
       )}
 
-      {/* Active Endless 1v1 Combat HUD & Safe-Area Touch Controls */}
+      {/* Active Endless Best-of-3 Combat HUD & Touch Controls */}
       {config && roomState && roomState.phase === 'fighting' && mySlot !== null && (
         <>
           <FightHUD
@@ -440,7 +623,7 @@ function GameShell() {
             fighters={fighters}
             roomState={roomState}
             mySlot={mySlot}
-            pingMs={pingMs}
+            pingMs={localAiRef.current ? 0 : pingMs}
             muted={muted}
             popups={popups}
             onToggleMute={toggleMute}

@@ -221,12 +221,16 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
             {fighters.map((f) => {
               const selected = me?.fighterId === f.id;
               const oppSelected = opp?.fighterId === f.id;
+              const lockedForPick =
+                roomState.isAiMode && pickTarget === 'cpu' ? selected : oppSelected;
               const weapon = config.weapons.find((w) => w.id === f.weaponId);
               return (
                 <button
                   key={f.id}
                   type="button"
+                  disabled={lockedForPick}
                   onClick={() => {
+                    if (lockedForPick) return;
                     if (roomState.isAiMode && pickTarget === 'cpu') {
                       onSetAiConfig?.({ aiFighterId: f.id });
                     } else {
@@ -237,9 +241,9 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
                     selected
                       ? 'border-cyan-300 bg-cyan-500/20 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
                       : oppSelected
-                        ? 'border-amber-300 bg-amber-500/15'
+                        ? 'border-amber-300/60 bg-amber-500/15'
                         : 'border-slate-700/90 bg-slate-950/75 hover:border-slate-500'
-                  }`}
+                  } ${lockedForPick ? 'cursor-not-allowed opacity-55' : ''}`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="truncate font-display text-sm font-bold uppercase text-white">
@@ -276,7 +280,7 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
                   </div>
                   {oppSelected && (
                     <span className="mt-1 text-[9px] font-bold uppercase tracking-wider text-amber-300">
-                      P2 Picked
+                      {roomState.isAiMode ? 'CPU PICKED • LOCKED' : 'P2 PICKED • LOCKED'}
                     </span>
                   )}
                 </button>

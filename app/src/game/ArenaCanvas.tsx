@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CombatEvent, FighterConfig, GameConfig, RoomStateSnapshot, StageId } from '../types';
+import { QualityPreset } from '../utils/quality';
 import { ArenaEnvironment } from './arenas';
+import { SpectatorCrowd } from './crowd';
 import { Fighter3D } from './Fighter3D';
 import { FightCamera } from './FightCamera';
 import { ActiveBurst, ElectricalVfxLayer } from './vfx';
@@ -11,10 +13,13 @@ interface ArenaCanvasProps {
   config: GameConfig;
   fighters: FighterConfig[];
   roomState: RoomStateSnapshot | null;
+  roomStateRef: React.MutableRefObject<RoomStateSnapshot | null>;
   mySlot: 0 | 1 | null;
+  quality: QualityPreset;
   stageIdOverride?: StageId;
   lobbyShowcase?: boolean;
   onSceneReady?: () => void;
+  onImpactFlash?: (heavy: boolean) => void;
   incomingEvents?: CombatEvent[];
 }
 
@@ -22,10 +27,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   config,
   fighters,
   roomState,
+  roomStateRef,
   mySlot,
+  quality,
   stageIdOverride,
   lobbyShowcase = false,
   onSceneReady,
+  onImpactFlash,
   incomingEvents = [],
 }) => {
   const shakeRef = useRef(0);
@@ -34,21 +42,23 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const [dangerPulse, setDangerPulse] = useState(0);
   const seenEvents = useRef<Set<number>>(new Set());
 
-  // Process combat events into 3D electrical VFX bursts, camera shake, tilt, and danger sparks
   useEffect(() => {
     const newBursts: ActiveBurst[] = [];
     for (const evt of incomingEvents) {
       if (seenEvents.current.has(evt.id)) continue;
       seenEvents.current.add(evt.id);
-      if (seenEvents.current.size > 200) {
-        seenEvents.current = new Set(Array.from(seenEvents.current).slice(-60));
+      if (seenEvents.current.size > 160) {
+        seenEvents.current = new Set(Array.from(seenEvents.current).slice(-50));
       }
 
       if (evt.type === 'hit' || evt.type === 'counter_shock') {
-        shakeRef.current = Math.max(shakeRef.current, evt.heavy ? 1.15 : 0.45);
+        shakeRef.current = Math.max(shakeRef.current, evt.heavy ? 1.15 : 0.48);
         if (evt.heavy) {
           tiltRef.current = (evt.attackerSlot === 0 ? 1 : -1) * 0.048;
           setDangerPulse(Date.now());
+          onImpactFlash?.(true);
+        } else {
+          onImpactFlash?.(false);
         }
         newBursts.push({
           id: evt.id,
@@ -60,7 +70,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           maxAge: evt.heavy ? 0.56 : 0.34,
         });
       } else if (evt.type === 'block') {
-        shakeRef.current = Math.max(shakeRef.current, 0.25);
+        shakeRef.current = Math.max(shakeRef.current, 0.28);
         newBursts.push({
           id: evt.id,
           x: evt.x,
@@ -85,11 +95,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         if (evt.type === 'special_start') {
           shakeRef.current = 1.45;
           setDangerPulse(Date.now());
+          onImpactFlash?.(true);
         }
       } else if (evt.type === 'ko') {
         shakeRef.current = 1.9;
         tiltRef.current = 0.065;
         setDangerPulse(Date.now());
+        onImpactFlash?.(true);
         newBursts.push({
           id: evt.id,
           x: evt.x,
@@ -105,13 +117,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     }
 
     if (newBursts.length > 0) {
-      setBursts((prev) => [...prev.slice(-14), ...newBursts]);
+      const cap = quality.level === 'low' ? 6 : 12;
+      setBursts((prev) => [...prev.slice(-cap), ...newBursts]);
     }
-  }, [incomingEvents]);
+  }, [incomingEvents, onImpactFlash, quality.level]);
 
   useEffect(() => {
     if (!dangerPulse) return;
-    const t = window.setTimeout(() => setDangerPulse(0), 550);
+    const t = window.setTimeout(() => setDangerPulse(0), 600);
     return () => window.clearTimeout(t);
   }, [dangerPulse]);
 
@@ -131,8 +144,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     [fighters, p0?.fighterId]
   );
   const f1 = useMemo(
-    () => fighters.find((f) => f.id === p1?.fighterId) || fighters[1] || fighters[0],
-    [fighters, p1?.fighterId]
+    () =>
+      fighters.find((f) => f.id === p1?.fighterId) ||
+      fighters.find((f) => f.id !== f0?.id) ||
+      fighters[1] ||
+      fighters[0],
+    [fighters, p1?.fighterId, f0?.id]
   );
 
   const koFocusSlot =
@@ -142,16 +159,20 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
   return (
     <Canvas
-      shadows
-      dpr={[1, 1.75]}
-      camera={{ position: [0, 2.35, 9.5], fov: 42, near: 0.1, far: 90 }}
+      key={`canvas-${quality.level}`}
+      shadows={quality.shadows}
+      dpr={quality.dpr}
+      camera={{ position: [0, 2.35, 9.5], fov: 42, near: 0.1, far: 80 }}
       gl={{
-        antialias: true,
-        powerPreference: 'high-performance',
+        antialias: quality.antialias,
+        powerPreference: quality.level === 'low' ? 'default' : 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.08,
       }}
-      onCreated={() => {
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener('webglcontextlost', (e) => {
+          e.preventDefault();
+        });
         if (onSceneReady) onSceneReady();
       }}
       className="h-full w-full"
@@ -163,7 +184,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         heavyPulse={dangerPulse}
       />
 
+      {/* Lightweight instanced cheering college crowd along both sides */}
+      <SpectatorCrowd
+        excitePulse={dangerPulse}
+        isLowQuality={quality.level === 'low'}
+      />
+
       <FightCamera
+        roomStateRef={roomStateRef}
         p0x={p0?.x ?? -2.7}
         p0y={p0?.y ?? 0}
         p1x={p1?.x ?? 2.7}
@@ -174,27 +202,35 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         lobbyShowcase={lobbyShowcase}
       />
 
-      {/* Fighter 1 */}
+      {/* Fighter 1 (slot-keyed so rigs are strictly isolated) */}
       {f0 && (lobbyShowcase || p0) && (
         <Fighter3D
+          key={`slot0-${f0.id}-${quality.loadCustomModels ? 'c' : 'b'}`}
           config={f0}
           runtime={p0}
+          roomStateRef={roomStateRef}
+          slot={0}
           positionOverride={[-2.4, 0, 0]}
           facingOverride={1}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 0}
+          allowCustomModel={quality.loadCustomModels}
         />
       )}
 
-      {/* Fighter 2 */}
+      {/* Fighter 2 (slot-keyed so rigs are strictly isolated) */}
       {f1 && (lobbyShowcase || p1) && (
         <Fighter3D
+          key={`slot1-${f1.id}-${quality.loadCustomModels ? 'c' : 'b'}`}
           config={f1}
           runtime={p1}
+          roomStateRef={roomStateRef}
+          slot={1}
           positionOverride={[2.4, 0, 0]}
           facingOverride={-1}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 1}
+          allowCustomModel={quality.loadCustomModels}
         />
       )}
 
@@ -203,6 +239,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         onPrune={handlePrune}
         dangerSparkPulse={dangerPulse}
         stageId={stageId}
+        sparkMultiplier={quality.sparkMultiplier}
       />
     </Canvas>
   );

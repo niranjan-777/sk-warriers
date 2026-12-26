@@ -84,6 +84,14 @@ function GameShell() {
     saveQualityLevel(next);
   };
 
+  const handleAutoDowngrade = useCallback(() => {
+    setQualityLevel((curr) => {
+      const next: QualityLevel = curr === 'high' ? 'medium' : 'low';
+      saveQualityLevel(next);
+      return next;
+    });
+  }, []);
+
   // Fetch initial bootstrap config & fighters
   useEffect(() => {
     fetch('/api/bootstrap')
@@ -563,6 +571,7 @@ function GameShell() {
           stageIdOverride={roomState?.stageId}
           incomingEvents={incomingEvents}
           onImpactFlash={triggerImpactFlash}
+          onAutoDowngrade={handleAutoDowngrade}
           onSceneReady={() => setSceneReady(true)}
         />
       )}

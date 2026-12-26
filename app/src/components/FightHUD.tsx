@@ -87,12 +87,12 @@ export const FightHUD: React.FC<FightHUDProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
-      {/* Top Fighting Game HUD Bar */}
-      <div className="safe-top relative flex w-full flex-col gap-1 px-2.5 pt-2 sm:px-5">
+      {/* Top Fighting Game HUD Bar (tuned for compact 640x360 phones with zero fighter overlap) */}
+      <div className="safe-top relative flex w-full flex-col gap-0.5 px-2 pt-1 sm:gap-1 sm:px-5 sm:pt-2">
         {/* Persistent Live Score & Utility Bar */}
-        <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
-          <div className="flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-slate-950/75 px-2.5 py-0.5 text-cyan-200 backdrop-blur-sm">
-            <Zap className="h-3 w-3 text-amber-300" />
+        <div className="flex flex-nowrap items-center justify-between gap-1 text-[9px] font-bold uppercase tracking-wider sm:gap-2 sm:text-[10px]">
+          <div className="flex shrink-0 items-center gap-1 rounded-full border border-cyan-400/30 bg-slate-950/80 px-2 py-0.5 text-cyan-200 backdrop-blur-sm">
+            <Zap className="h-2.5 w-2.5 text-amber-300 sm:h-3 sm:w-3" />
             <span>M{roomState.matchNumber || 1}</span>
             <span className="text-slate-500">•</span>
             <span className={roomState.isFinalRound ? 'text-yellow-300' : 'text-amber-300'}>
@@ -101,20 +101,22 @@ export const FightHUD: React.FC<FightHUDProps> = ({
           </div>
 
           {/* Persistent Best-of-3 Match/Sets Score Counter */}
-          <div className="rounded-full border border-amber-400/50 bg-slate-950/85 px-4 py-0.5 font-display text-xs tracking-wider text-white shadow-lg backdrop-blur-sm sm:text-sm">
-            <span className="mr-1.5 text-[10px] text-slate-400">SETS:</span>
-            <span className="text-cyan-300">
-              {p0?.nickname || 'P1'} {p0?.setsWon ?? 0}
+          <div className="flex min-w-0 shrink items-center gap-1 truncate rounded-full border border-amber-400/50 bg-slate-950/88 px-2.5 py-0.5 font-display text-[11px] tracking-wider text-white shadow-lg backdrop-blur-sm sm:px-4 sm:text-sm">
+            <span className="hidden text-[10px] text-slate-400 sm:inline">SETS:</span>
+            <span className="max-w-[68px] truncate text-cyan-300 sm:max-w-[120px]">
+              {p0?.nickname || 'P1'}
             </span>
-            <span className="mx-2 text-slate-500">—</span>
-            <span className="text-amber-300">
-              {p1?.setsWon ?? 0} {p1?.nickname || 'P2'}
+            <span className="text-cyan-200">{p0?.setsWon ?? 0}</span>
+            <span className="text-slate-500">—</span>
+            <span className="text-amber-200">{p1?.setsWon ?? 0}</span>
+            <span className="max-w-[68px] truncate text-amber-300 sm:max-w-[120px]">
+              {p1?.nickname || 'P2'}
             </span>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1">
-            <div className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950/75 px-2 py-0.5 text-[10px]">
-              <span className={`h-2 w-2 rounded-full ${pingDot}`} />
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+            <div className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950/80 px-1.5 py-0.5 text-[9px] sm:px-2 sm:text-[10px]">
+              <span className={`h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2 ${pingDot}`} />
               <span>{pingMs}ms</span>
             </div>
             <button
@@ -139,30 +141,31 @@ export const FightHUD: React.FC<FightHUDProps> = ({
             <button
               type="button"
               onClick={onSwitchFighter}
-              className="hidden items-center gap-1 rounded-full border border-slate-700 bg-slate-950/80 px-2 py-0.5 text-[9px] text-slate-200 hover:border-amber-300 sm:flex"
+              className="hidden items-center gap-1 rounded-full border border-slate-700 bg-slate-950/80 px-2 py-0.5 text-[9px] text-slate-200 hover:border-amber-300 md:flex"
             >
               <RefreshCw className="h-2.5 w-2.5" />
-              Switch Fighter
+              Switch
             </button>
             <button
               type="button"
               onClick={onExitRoom}
-              className="flex items-center gap-1 rounded-full border border-red-500/40 bg-red-950/70 px-2 py-0.5 text-[9px] text-red-200 hover:bg-red-500/30"
+              className="flex items-center gap-1 rounded-full border border-red-500/40 bg-red-950/75 px-1.5 py-0.5 text-[9px] text-red-200 hover:bg-red-500/30 sm:px-2"
+              title="Exit Room"
             >
               <LogOut className="h-2.5 w-2.5" />
-              Exit Room
+              <span className="hidden sm:inline">Exit</span>
             </button>
           </div>
         </div>
 
-        {/* Health + 440V Surge Bars */}
-        <div className="mt-0.5 grid grid-cols-[1fr_auto_1fr] items-start gap-2 sm:gap-4">
+        {/* Health + 440V Surge Bars (compact height on 360px screens) */}
+        <div className="mt-0.5 grid grid-cols-[1fr_auto_1fr] items-start gap-1.5 sm:gap-4">
           {/* Player 1 Bar */}
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <span className="font-display text-xs font-bold uppercase tracking-wider text-white sm:text-base">
-                  {f0?.shortName} {mySlot === 0 && <span className="text-[10px] text-cyan-300">(YOU)</span>}
+          <div className="flex flex-col gap-0.5 sm:gap-1">
+            <div className="flex items-center justify-between px-0.5 sm:px-1">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="max-w-[82px] truncate font-display text-[11px] font-bold uppercase tracking-wider text-white sm:max-w-none sm:text-base">
+                  {f0?.shortName} {mySlot === 0 && <span className="hidden text-[10px] text-cyan-300 sm:inline">(YOU)</span>}
                 </span>
                 {renderRoundDots(
                   p0?.roundWins ?? 0,
@@ -170,21 +173,21 @@ export const FightHUD: React.FC<FightHUDProps> = ({
                 )}
               </div>
               {p0 && p0.comboCount >= 2 && (
-                <span className="font-hud text-xs font-bold text-amber-300">
+                <span className="font-hud text-[10px] font-bold text-amber-300 sm:text-xs">
                   {p0.comboCount} HIT!
                 </span>
               )}
             </div>
-            <div className="hud-skew h-4 w-full overflow-hidden rounded-sm border border-cyan-300/60 bg-slate-950/85 p-0.5 sm:h-5">
+            <div className="hud-skew h-3 w-full overflow-hidden rounded-sm border border-cyan-300/60 bg-slate-950/85 p-0.5 sm:h-5">
               <div
                 className="h-full bg-gradient-to-r from-cyan-500 via-sky-400 to-emerald-300 transition-all duration-100"
                 style={{ width: `${hp0Pct}%` }}
               />
             </div>
             {/* 440V Surge Bar */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <div
-                className={`hud-skew h-2 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 ${
+                className={`hud-skew h-1.5 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 sm:h-2 ${
                   surge0Pct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
                 }`}
               >
@@ -194,61 +197,61 @@ export const FightHUD: React.FC<FightHUDProps> = ({
                 />
               </div>
               <span
-                className={`font-hud text-[9px] font-bold uppercase tracking-wider ${
+                className={`font-hud text-[8px] font-bold uppercase tracking-wider sm:text-[9px] ${
                   surge0Pct >= 100 ? 'text-yellow-300' : 'text-cyan-200/80'
                 }`}
               >
-                {config.specialMeterLabel} {Math.floor(surge0Pct)}%
+                {Math.floor(surge0Pct)}%
               </span>
             </div>
           </div>
 
           {/* Center Round Timer */}
-          <div className="flex h-11 w-12 flex-col items-center justify-center rounded-xl border-2 border-amber-400/70 bg-slate-950/90 shadow-[0_0_20px_rgba(250,204,21,0.3)] sm:h-13 sm:w-14">
-            <span className="font-display text-2xl font-bold leading-none text-amber-300 sm:text-3xl">
+          <div className="flex h-9 w-10 flex-col items-center justify-center rounded-xl border-2 border-amber-400/70 bg-slate-950/90 shadow-[0_0_20px_rgba(250,204,21,0.3)] sm:h-12 sm:w-14">
+            <span className="font-display text-xl font-bold leading-none text-amber-300 sm:text-3xl">
               {roomState.roundTimer}
             </span>
           </div>
 
           {/* Player 2 Bar */}
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between px-1">
+          <div className="flex flex-col gap-0.5 sm:gap-1">
+            <div className="flex items-center justify-between px-0.5 sm:px-1">
               {p1 && p1.comboCount >= 2 ? (
-                <span className="font-hud text-xs font-bold text-amber-300">
+                <span className="font-hud text-[10px] font-bold text-amber-300 sm:text-xs">
                   {p1.comboCount} HIT!
                 </span>
               ) : (
                 <span />
               )}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {renderRoundDots(
                   p1?.roundWins ?? 0,
                   'border-amber-200 bg-amber-300 shadow-[0_0_10px_#facc15]',
                   true
                 )}
-                <span className="font-display text-xs font-bold uppercase tracking-wider text-white sm:text-base">
-                  {mySlot === 1 && <span className="text-[10px] text-amber-300">(YOU) </span>}
+                <span className="max-w-[82px] truncate font-display text-[11px] font-bold uppercase tracking-wider text-white sm:max-w-none sm:text-base">
+                  {mySlot === 1 && <span className="hidden text-[10px] text-amber-300 sm:inline">(YOU) </span>}
                   {f1?.shortName}
                 </span>
               </div>
             </div>
-            <div className="hud-skew h-4 w-full overflow-hidden rounded-sm border border-amber-300/60 bg-slate-950/85 p-0.5 sm:h-5">
+            <div className="hud-skew h-3 w-full overflow-hidden rounded-sm border border-amber-300/60 bg-slate-950/85 p-0.5 sm:h-5">
               <div
                 className="ml-auto h-full bg-gradient-to-l from-amber-500 via-orange-400 to-rose-400 transition-all duration-100"
                 style={{ width: `${hp1Pct}%` }}
               />
             </div>
             {/* 440V Surge Bar */}
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <span
-                className={`font-hud text-[9px] font-bold uppercase tracking-wider ${
+                className={`font-hud text-[8px] font-bold uppercase tracking-wider sm:text-[9px] ${
                   surge1Pct >= 100 ? 'text-yellow-300' : 'text-amber-200/80'
                 }`}
               >
-                {Math.floor(surge1Pct)}% {config.specialMeterLabel}
+                {Math.floor(surge1Pct)}%
               </span>
               <div
-                className={`hud-skew h-2 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 ${
+                className={`hud-skew h-1.5 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 sm:h-2 ${
                   surge1Pct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
                 }`}
               >

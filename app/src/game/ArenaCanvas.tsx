@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CombatEvent, FighterConfig, GameConfig, RoomStateSnapshot, StageId } from '../types';
 import { QualityPreset } from '../utils/quality';
@@ -8,6 +8,35 @@ import { SpectatorCrowd } from './crowd';
 import { Fighter3D } from './Fighter3D';
 import { FightCamera } from './FightCamera';
 import { ActiveBurst, ElectricalVfxLayer } from './vfx';
+
+/** Monitors live frame times and auto-downgrades quality if FPS drops below 38 for ~2.5s */
+const FpsAutoScaler: React.FC<{ active: boolean; onDowngrade?: () => void }> = ({
+  active,
+  onDowngrade,
+}) => {
+  const accRef = useRef({ frames: 0, elapsed: 0, badStrikes: 0 });
+  useFrame((_s, delta) => {
+    if (!active || !onDowngrade) return;
+    const d = Math.min(0.25, delta);
+    accRef.current.frames += 1;
+    accRef.current.elapsed += d;
+    if (accRef.current.elapsed >= 2.5) {
+      const fps = accRef.current.frames / accRef.current.elapsed;
+      accRef.current.frames = 0;
+      accRef.current.elapsed = 0;
+      if (fps < 38) {
+        accRef.current.badStrikes += 1;
+        if (accRef.current.badStrikes >= 1) {
+          accRef.current.badStrikes = 0;
+          onDowngrade();
+        }
+      } else {
+        accRef.current.badStrikes = 0;
+      }
+    }
+  });
+  return null;
+};
 
 interface ArenaCanvasProps {
   config: GameConfig;
@@ -20,6 +49,7 @@ interface ArenaCanvasProps {
   lobbyShowcase?: boolean;
   onSceneReady?: () => void;
   onImpactFlash?: (heavy: boolean) => void;
+  onAutoDowngrade?: () => void;
   incomingEvents?: CombatEvent[];
 }
 
@@ -34,6 +64,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   lobbyShowcase = false,
   onSceneReady,
   onImpactFlash,
+  onAutoDowngrade,
   incomingEvents = [],
 }) => {
   const shakeRef = useRef(0);
@@ -233,6 +264,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           allowCustomModel={quality.loadCustomModels}
         />
       )}
+
+      <FpsAutoScaler
+        active={quality.level !== 'low' && !lobbyShowcase}
+        onDowngrade={onAutoDowngrade}
+      />
 
       <ElectricalVfxLayer
         bursts={bursts}

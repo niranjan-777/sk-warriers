@@ -32,8 +32,20 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '5mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '1h' }));
 
-// Simple in-memory admin session token store
-const adminTokens = new Set<string>();
+// In-memory admin session token store with 24h TTL + PIN brute-force rate limit
+const adminTokens = new Map<string, number>();
+const pinAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function cleanupAdminTokens() {
+  const now = Date.now();
+  for (const [tok, exp] of adminTokens.entries()) {
+    if (exp <= now) adminTokens.delete(tok);
+  }
+  for (const [ip, rec] of pinAttempts.entries()) {
+    if (rec.resetAt <= now) pinAttempts.delete(ip);
+  }
+}
+setInterval(cleanupAdminTokens, 60_000 * 10);
 
 function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
   const token =
@@ -41,7 +53,9 @@ function requireAdmin(req: express.Request, res: express.Response, next: express
     (req.header('authorization')?.startsWith('Bearer ')
       ? req.header('authorization')?.slice(7)
       : '');
-  if (!token || !adminTokens.has(token)) {
+  const exp = token ? adminTokens.get(token) : undefined;
+  if (!token || !exp || exp <= Date.now()) {
+    if (token) adminTokens.delete(token);
     res.status(401).json({ error: 'Unauthorized: invalid or expired developer PIN session.' });
     return;
   }
@@ -56,14 +70,18 @@ function broadcastLiveData() {
   });
 }
 
-// Upload storage routing by field/extension
+const ALLOWED_MODEL_EXT = new Set(['.glb', '.gltf', '.fbx']);
+const ALLOWED_IMG_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp']);
+const ALLOWED_AUDIO_EXT = new Set(['.mp3', '.wav', '.ogg', '.m4a']);
+
+// Upload storage routing by field/extension with strict validation
 const storage = multer.diskStorage({
   destination: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (ext === '.glb' || ext === '.gltf' || ext === '.fbx') return cb(null, MODELS_DIR);
-    if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return cb(null, TEXTURES_DIR);
-    if (['.mp3', '.wav', '.ogg', '.m4a'].includes(ext)) return cb(null, AUDIO_DIR);
-    cb(new Error(`Unsupported file format: ${ext}`), UPLOADS_DIR);
+    if (ALLOWED_MODEL_EXT.has(ext)) return cb(null, MODELS_DIR);
+    if (ALLOWED_IMG_EXT.has(ext)) return cb(null, TEXTURES_DIR);
+    if (ALLOWED_AUDIO_EXT.has(ext)) return cb(null, AUDIO_DIR);
+    cb(new Error(`Unsupported file format: ${ext || 'unknown'}`), UPLOADS_DIR);
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
@@ -77,7 +95,15 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 35 * 1024 * 1024 },
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_MODEL_EXT.has(ext) || ALLOWED_IMG_EXT.has(ext) || ALLOWED_AUDIO_EXT.has(ext)) {
+      cb(null, true);
+      return;
+    }
+    cb(new Error(`Unsupported file format: ${ext || 'unknown'}. Allowed: .glb, .gltf, .fbx, .png, .jpg, .webp, .mp3, .wav, .ogg`));
+  },
 });
 
 // ---- Public API ----
@@ -114,13 +140,24 @@ app.post('/api/tts', async (req, res) => {
 
 // ---- Developer CMS Auth & Endpoints ----
 app.post('/api/admin/auth', (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const rec = pinAttempts.get(ip);
+  if (rec && rec.resetAt > now && rec.count >= 8) {
+    res.status(429).json({ ok: false, error: 'Too many failed PIN attempts. Wait 1 minute.' });
+    return;
+  }
+
   const { pin } = req.body as { pin?: string };
   if (String(pin || '').trim() !== ADMIN_PIN) {
+    const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
+    pinAttempts.set(ip, { count: nextCount, resetAt: now + 60_000 });
     res.status(403).json({ ok: false, error: 'Incorrect Developer PIN.' });
     return;
   }
+  pinAttempts.delete(ip);
   const token = crypto.randomBytes(24).toString('hex');
-  adminTokens.add(token);
+  adminTokens.set(token, now + 24 * 60 * 60 * 1000);
   res.json({ ok: true, token });
 });
 
@@ -132,7 +169,20 @@ app.post('/api/admin/logout', requireAdmin, (req, res) => {
 
 app.put('/api/admin/config', requireAdmin, (req, res) => {
   try {
-    const saved = store.saveConfig(req.body as GameConfig);
+    const body = req.body as Partial<GameConfig>;
+    if (!body?.gameTitle?.trim() || !body?.collegeName?.trim()) {
+      res.status(400).json({ ok: false, error: 'Game Title and College Name cannot be empty.' });
+      return;
+    }
+    const clean: GameConfig = {
+      ...store.getConfig(),
+      ...body,
+      gameTitle: body.gameTitle.trim().slice(0, 48),
+      collegeName: body.collegeName.trim().slice(0, 48),
+      tagline: String(body.tagline || '').trim().slice(0, 100),
+      rematchDelayMs: Math.max(1800, Math.min(10000, Number(body.rematchDelayMs) || 3600)),
+    };
+    const saved = store.saveConfig(clean);
     broadcastLiveData();
     res.json({ ok: true, config: saved });
   } catch (err) {
@@ -140,19 +190,50 @@ app.put('/api/admin/config', requireAdmin, (req, res) => {
   }
 });
 
+const clampNum = (v: unknown, min: number, max: number, fb: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fb;
+};
+const isHexColor = (c: unknown, fb: string) =>
+  typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c.trim()) ? c.trim() : fb;
+
 app.post('/api/admin/fighters', requireAdmin, (req, res) => {
   try {
-    const fighter = req.body as FighterConfig;
-    if (!fighter?.name?.trim()) {
+    const f = req.body as FighterConfig;
+    if (!f?.name?.trim()) {
       res.status(400).json({ ok: false, error: 'Fighter name is required.' });
       return;
     }
-    if (!fighter.id?.trim()) {
-      fighter.id = `${fighter.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36)}`;
+    if (!f.id?.trim()) {
+      f.id = `${f.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${Date.now().toString(36)}`;
     }
-    const list = store.upsertFighter(fighter);
+    const validWeapons = new Set(['pipe_wrench', 'soldering_iron', 'multimeter_whip', 'tesla_gauntlets', 'oscilloscope_shield']);
+    const validEffects = new Set(SPECIAL_EFFECTS.map((e) => e.id));
+    f.name = f.name.trim().slice(0, 28);
+    f.shortName = (f.shortName?.trim() || f.name.split(/\s+/)[0]).toUpperCase().slice(0, 12);
+    f.dept = (f.dept?.trim() || 'SKUCET').slice(0, 24);
+    f.gender = f.gender === 'female' ? 'female' : 'male';
+    f.weaponId = validWeapons.has(f.weaponId) ? f.weaponId : 'tesla_gauntlets';
+    f.specialEffectId = f.specialEffectId && validEffects.has(f.specialEffectId) ? f.specialEffectId : 'lightning_storm';
+    f.arcColor = isHexColor(f.arcColor, '#22d3ee');
+    f.stats = {
+      speed: clampNum(f.stats?.speed, 30, 100, 80),
+      power: clampNum(f.stats?.power, 30, 100, 80),
+      voltage: clampNum(f.stats?.voltage, 30, 100, 80),
+    };
+    if (f.audioFx) {
+      f.audioFx = {
+        bassBoostDb: clampNum(f.audioFx.bassBoostDb, -6, 20, 10),
+        pitchRate: clampNum(f.audioFx.pitchRate, 0.65, 1.45, 1.0),
+        echoAmount: clampNum(f.audioFx.echoAmount, 0, 0.85, 0.14),
+        reverbAmount: clampNum(f.audioFx.reverbAmount, 0, 0.85, 0.12),
+        distortion: clampNum(f.audioFx.distortion, 0, 1, 0.08),
+        volume: clampNum(f.audioFx.volume, 0.2, 1.5, 1.0),
+      };
+    }
+    const list = store.upsertFighter(f);
     broadcastLiveData();
-    res.json({ ok: true, fighters: list, fighter });
+    res.json({ ok: true, fighters: list, fighter: f });
   } catch (err) {
     res.status(400).json({ ok: false, error: (err as Error).message });
   }
@@ -169,17 +250,39 @@ app.delete('/api/admin/fighters/:id', requireAdmin, (req, res) => {
   }
 });
 
-app.post('/api/admin/upload', requireAdmin, upload.single('file'), (req, res) => {
-  if (!req.file) {
-    res.status(400).json({ ok: false, error: 'No file received.' });
-    return;
-  }
-  const rel = path.relative(UPLOADS_DIR, req.file.path).replace(/\\/g, '/');
-  res.json({
-    ok: true,
-    url: `/uploads/${rel}`,
-    originalName: req.file.originalname,
-    size: req.file.size,
+app.post('/api/admin/upload', requireAdmin, (req, res) => {
+  upload.single('file')(req, res, (err: unknown) => {
+    if (err) {
+      const msg = err instanceof Error ? err.message : 'Upload rejected.';
+      const status = /file too large/i.test(msg) ? 413 : 400;
+      res.status(status).json({ ok: false, error: msg });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ ok: false, error: 'No file received.' });
+      return;
+    }
+    const ext = path.extname(req.file.originalname).toLowerCase();
+    const maxBytes = ALLOWED_IMG_EXT.has(ext)
+      ? 5 * 1024 * 1024
+      : ALLOWED_AUDIO_EXT.has(ext)
+        ? 8 * 1024 * 1024
+        : 20 * 1024 * 1024;
+    if (req.file.size > maxBytes) {
+      try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
+      res.status(413).json({
+        ok: false,
+        error: `File too large for mobile (${(req.file.size / (1024 * 1024)).toFixed(1)} MB). Max allowed: ${maxBytes / (1024 * 1024)} MB.`,
+      });
+      return;
+    }
+    const rel = path.relative(UPLOADS_DIR, req.file.path).replace(/\\/g, '/');
+    res.json({
+      ok: true,
+      url: `/uploads/${rel}`,
+      originalName: req.file.originalname,
+      size: req.file.size,
+    });
   });
 });
 
@@ -194,6 +297,18 @@ app.post('/api/admin/reset', requireAdmin, (_req, res) => {
   broadcastLiveData();
   res.json({ ok: true, ...data });
 });
+
+// Per-socket rate limiting to stop spam / flood / speed-hack abuse
+const socketRates = new Map<string, { inputWindow: number; inputCount: number; lastEmote: number; joinWindow: number; joinCount: number }>();
+
+function getRate(id: string) {
+  let r = socketRates.get(id);
+  if (!r) {
+    r = { inputWindow: Date.now(), inputCount: 0, lastEmote: 0, joinWindow: Date.now(), joinCount: 0 };
+    socketRates.set(id, r);
+  }
+  return r;
+}
 
 // ---- Socket.io Online 1v1 Multiplayer ----
 io.on('connection', (socket) => {
@@ -295,6 +410,16 @@ io.on('connection', (socket) => {
   });
 
   socket.on('room:input', (payload: { seq?: number; input: Partial<PlayerInput> }) => {
+    const rate = getRate(socket.id);
+    const now = Date.now();
+    if (now - rate.inputWindow >= 1000) {
+      rate.inputWindow = now;
+      rate.inputCount = 0;
+    }
+    rate.inputCount += 1;
+    // Allow up to 35 inputs/sec cleanly; drop excessive floods
+    if (rate.inputCount > 35) return;
+
     const ref = roomManager.getBySocket(socket.id);
     if (!ref) return;
     const target = ref.room.inputs[ref.slot];
@@ -313,10 +438,15 @@ io.on('connection', (socket) => {
     if (p && typeof payload?.seq === 'number') {
       p.lastSeq = payload.seq;
     }
-    ref.room.lastActivityAt = Date.now();
+    ref.room.lastActivityAt = now;
   });
 
   socket.on('room:emote', (payload: { text: string }) => {
+    const rate = getRate(socket.id);
+    const now = Date.now();
+    // Strict cooldown: max 1 emote every 1.4s per player (stops emote spam storms)
+    if (now - rate.lastEmote < 1400) return;
+    rate.lastEmote = now;
     const room = roomManager.triggerEmote(socket.id, payload?.text || '');
     if (room) io.to(room.code).emit('room:state', serializeRoom(room, false));
   });
@@ -337,6 +467,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    socketRates.delete(socket.id);
     const remaining = roomManager.leaveRoom(socket.id);
     if (remaining) {
       io.to(remaining.code).emit('room:state', serializeRoom(remaining, false));

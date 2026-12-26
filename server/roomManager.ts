@@ -155,6 +155,12 @@ export class RoomManager {
     const room = this.rooms.get(code);
     if (!room) return { error: `Room "${code}" not found. Check the 6-character code.` };
 
+    // Guard against same socket trying to join the room it's already seated in
+    const existing = this.socketToRoom.get(socketId);
+    if (existing && existing.code === code) {
+      return { error: 'You are already in this room.' };
+    }
+
     const freeSlot: 0 | 1 | -1 = room.players[0] === null ? 0 : room.players[1] === null ? 1 : -1;
     if (freeSlot === -1) return { error: 'Room is full (1v1 match in progress).' };
 
@@ -265,6 +271,11 @@ export class RoomManager {
     room.players[ref.slot] = null;
     room.inputs[ref.slot] = emptyInput();
     room.phase = 'lobby';
+    room.roundPhase = 'intro';
+    room.winnerSlot = null;
+    room.matchWinnerSlot = null;
+    room.isFinalRound = false;
+    room.roundTimer = 99;
     room.timeScale = 1;
     room.blackout = 0;
     room.bannerText = '';
@@ -272,6 +283,11 @@ export class RoomManager {
     const other = room.players[1 - ref.slot];
     if (other) {
       other.ready = false;
+      other.state = 'idle';
+      other.vx = 0;
+      other.vy = 0;
+      other.hp = other.maxHp;
+      other.surge = 0;
     }
 
     if (room.isAiMode || (!room.players[0] && !room.players[1])) {

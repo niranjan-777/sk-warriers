@@ -38,13 +38,14 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
   high: {
     level: 'high',
     label: 'HIGH',
-    dpr: [1, 1.75],
+    // Strictly cap DPR at 1.5 across all devices for consistent 60 FPS & thermal safety
+    dpr: [1, Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1.5, 1.5)],
     shadows: true,
-    shadowMapSize: 1024,
+    shadowMapSize: 512,
     antialias: true,
     loadCustomModels: true,
     sparkMultiplier: 1.0,
-    dustCount: 200,
+    dustCount: 160,
   },
 };
 

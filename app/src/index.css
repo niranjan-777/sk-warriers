@@ -20,7 +20,12 @@ body,
   user-select: none;
   -webkit-touch-callout: none;
   overscroll-behavior: none;
+  overscroll-behavior-y: contain;
   font-family: 'Inter', system-ui, sans-serif;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Allow normal scrolling and text selection inside Developer CMS */

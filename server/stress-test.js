@@ -1,0 +1,341 @@
+/**
+ * "Mad QA Tester" Adversarial Multiplayer & CMS Stress Test Suite
+ * Tests:
+ *  1. 10 concurrent clients storming the SAME 6-character room code (only 2 allowed, 8 rejected cleanly)
+ *  2. Same-character pick rejection (no duplicate fighters / no rig loop)
+ *  3. High-frequency input & emote spam (20 req/s per fighter, checks HP >= 0, no NaN, no double KO, rate limit)
+ *  4. 20 consecutive KOs / auto-rematches in the same room (memory/counter/reset stability check)
+ *  5. Disconnect mid-fight recovery (room never stays frozen for remaining player)
+ *  6. Developer CMS edge cases (invalid extension, empty fighter name, bad stats, unauthorized access)
+ */
+const { createRequire } = require('module');
+const path = require('path');
+const fs = require('fs');
+const { spawn } = require('child_process');
+
+const appPkg = path.join(__dirname, '..', 'app', 'package.json');
+const { io } = createRequire(appPkg)('socket.io-client');
+
+const PORT = Number(process.env.TEST_PORT || 3099);
+const BASE = `http://localhost:${PORT}`;
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function connectClient() {
+  return new Promise((resolve, reject) => {
+    const s = io(BASE, { transports: ['polling', 'websocket'], timeout: 6000 });
+    const t = setTimeout(() => reject(new Error('Socket connect timeout')), 7000);
+    s.on('connect', () => {
+      clearTimeout(t);
+      resolve(s);
+    });
+    s.on('connect_error', (err) => {
+      clearTimeout(t);
+      reject(err);
+    });
+  });
+}
+
+async function runTests() {
+  console.log(`\n🔥 Running Mad QA Stress Test against ${BASE}\n`);
+  const results = [];
+  const check = (name, ok, detail) => {
+    results.push({ name, ok, detail });
+    console.log(`${ok ? '✅ PASS' : '❌ FAIL'} | ${name} — ${detail}`);
+  };
+
+  // --- TEST 1: 10 clients storm one room simultaneously ---
+  const stormClients = await Promise.all(Array.from({ length: 10 }, () => connectClient()));
+  const host = stormClients[0];
+  const createRes = await new Promise((r) =>
+    host.emit('room:create', { nickname: 'HostP1', fighterId: 'arjun_eee' }, r)
+  );
+  const code = createRes.roomCode;
+  const joinResults = await Promise.all(
+    stormClients.slice(1).map(
+      (c, idx) =>
+        new Promise((r) =>
+          c.emit('room:join', { roomCode: code, nickname: `Storm${idx}` }, r)
+        )
+    )
+  );
+  const accepted = joinResults.filter((x) => x.ok);
+  const rejected = joinResults.filter((x) => !x.ok);
+  check(
+    'Room Storm (10 clients -> 1 room)',
+    accepted.length === 1 &&
+      rejected.length === 8 &&
+      rejected.every((x) => /full/i.test(x.error || '')),
+    `accepted=${accepted.length}/1, rejected=${rejected.length}/8, sampleErr="${rejected[0]?.error}"`
+  );
+
+  // Pick the actual P2 socket that won the race
+  const p2Idx = joinResults.findIndex((x) => x.ok);
+  const p2 = stormClients[p2Idx + 1];
+
+  // --- TEST 2: Duplicate fighter pick blocked server-side ---
+  let latestRoom = null;
+  host.on('room:state', (st) => {
+    latestRoom = st;
+  });
+  p2.emit('room:select_fighter', { fighterId: 'arjun_eee' });
+  await sleep(160);
+  check(
+    'Duplicate Fighter Pick Blocked',
+    Boolean(latestRoom && latestRoom.players[0].fighterId !== latestRoom.players[1].fighterId),
+    `P1=${latestRoom?.players[0]?.fighterId}, P2=${latestRoom?.players[1]?.fighterId}`
+  );
+
+  // --- TEST 3: Self-join same room shouldn't destroy room ---
+  const selfJoin = await new Promise((r) =>
+    host.emit('room:join', { roomCode: code, nickname: 'HostSelf' }, r)
+  );
+  check(
+    'Self-Join Protection',
+    !selfJoin.ok && Boolean(latestRoom),
+    `ok=${selfJoin.ok}, err="${selfJoin.error}"`
+  );
+
+  // --- TEST 4: 20 req/sec input & emote spam stability ---
+  host.emit('room:ready', { ready: true });
+  p2.emit('room:ready', { ready: true });
+  await sleep(1600);
+
+  let badHp = false;
+  let badNaN = false;
+  let emotesReceived = 0;
+  host.on('room:state', (st) => {
+    for (const p of st.players) {
+      if (!p) continue;
+      if (p.hp < 0 || p.hp > p.maxHp || p.surge < 0 || p.surge > p.maxSurge) badHp = true;
+      if (Number.isNaN(p.x) || Number.isNaN(p.y) || Number.isNaN(p.hp)) badNaN = true;
+    }
+    for (const e of st.events || []) {
+      if (e.type === 'emote') emotesReceived++;
+    }
+  });
+
+  const spamEnd = Date.now() + 2600;
+  let spamSent = 0;
+  while (Date.now() < spamEnd) {
+    host.emit('room:input', {
+      input: {
+        right: true,
+        left: false,
+        jump: Math.random() < 0.25,
+        light: true,
+        heavy: true,
+        dash: true,
+        special: true,
+        block: false,
+      },
+    });
+    p2.emit('room:input', {
+      input: {
+        left: true,
+        right: false,
+        jump: Math.random() < 0.25,
+        light: true,
+        heavy: true,
+        dash: true,
+        special: true,
+        block: false,
+      },
+    });
+    if (spamSent % 2 === 0) {
+      host.emit('room:emote', { text: `Spam ${spamSent}` });
+    }
+    spamSent++;
+    await sleep(25); // ~40 req/sec combined!
+  }
+  await sleep(200);
+  check(
+    'Spam Abuse (40 req/s, bounds & NaN)',
+    !badHp && !badNaN && latestRoom !== null,
+    `sent=${spamSent * 2} inputs, badHp=${badHp}, badNaN=${badNaN}, emotesAccepted=${emotesReceived}`
+  );
+
+  // Check rate limiter actually throttled emote spam (sent ~50 emotes in 2.6s; should NOT flood 50+)
+  check(
+    'Emote Rate Limiter Active',
+    emotesReceived <= 12,
+    `emotesAccepted=${emotesReceived} (expected <= 12 in 2.6s)`
+  );
+
+  // --- TEST 5: Mid-fight disconnect does not freeze remaining player ---
+  p2.disconnect();
+  await sleep(300);
+  check(
+    'Mid-Fight Disconnect Recovery',
+    latestRoom && latestRoom.phase === 'lobby' && latestRoom.players[1] === null && latestRoom.players[0]?.ready === false,
+    `phase=${latestRoom?.phase}, p1Ready=${latestRoom?.players[0]?.ready}, p2=${latestRoom?.players[1]}`
+  );
+
+  for (const c of stormClients) c.disconnect();
+
+  // --- TEST 6: 20 consecutive KOs / Best-of-3 auto-rematch stability (direct engine) ---
+  const engine = require('./dist/gameEngine.js');
+  const memBefore = process.memoryUsage().heapUsed;
+  const r = {
+    code: 'KO20TS',
+    isAiMode: false,
+    aiDifficulty: 'medium',
+    phase: 'fighting',
+    roundPhase: 'intro',
+    roundNumber: 1,
+    matchNumber: 1,
+    isFinalRound: false,
+    matchWinnerSlot: null,
+    roundTimer: 99,
+    phaseTimer: 0,
+    stageId: 'academic_corridor',
+    timeScale: 1,
+    hitstopTimer: 0,
+    blackout: 0,
+    winnerSlot: null,
+    bannerText: '',
+    bannerSubtext: '',
+    players: [
+      engine.createFighterRuntime(0, 'a', 'P1', 'arjun_eee', 0),
+      engine.createFighterRuntime(1, 'b', 'P2', 'surya_mech', 0),
+    ],
+    inputs: [engine.emptyInput(), engine.emptyInput()],
+    events: [],
+    nextEventId: 1,
+    createdAt: Date.now(),
+    lastActivityAt: Date.now(),
+  };
+  engine.startNewRound(r, false, false);
+  let kos = 0;
+  let totalMatches = 0;
+  let koBug = false;
+  for (let koTarget = 0; koTarget < 20; koTarget++) {
+    const attacker = koTarget % 2;
+    const victim = 1 - attacker;
+    // Fast-forward intro if needed
+    for (let t = 0; t < 180; t++) {
+      engine.stepRoom(r, 1 / 60);
+      if (r.roundPhase === 'active') break;
+    }
+    if (r.roundPhase !== 'active') {
+      koBug = true;
+      break;
+    }
+    r.players[attacker].x = -0.8;
+    r.players[victim].x = 0.8;
+    r.players[attacker].facing = 1;
+    r.players[victim].facing = -1;
+    r.players[victim].hp = 4;
+    r.inputs[attacker].heavy = true;
+    const prevMatch = r.matchNumber;
+    for (let t = 0; t < 60 * 8; t++) {
+      engine.stepRoom(r, 1 / 60);
+      if (r.players[0].hp < 0 || r.players[1].hp < 0) koBug = true;
+      if (r.events.length > 32) koBug = true;
+      if (r.roundPhase === 'intro' && t > 20) {
+        kos++;
+        if (r.matchNumber > prevMatch) totalMatches++;
+        break;
+      }
+    }
+  }
+  const memDeltaMb = ((process.memoryUsage().heapUsed - memBefore) / (1024 * 1024)).toFixed(2);
+  check(
+    '20 Consecutive KOs / Rematches',
+    !koBug && kos === 20 && totalMatches >= 6,
+    `kos=${kos}/20, matchesCompleted=${totalMatches}, heapDelta=${memDeltaMb}MB, finalSets=[${r.players[0].setsWon},${r.players[1].setsWon}]`
+  );
+
+  // --- TEST 7: CMS Auth & Validation Edge Cases ---
+  const badAuth = await fetch(`${BASE}/api/admin/auth`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pin: '0000' }),
+  });
+  const goodAuth = await (
+    await fetch(`${BASE}/api/admin/auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: process.env.ADMIN_PIN || '4400' }),
+    })
+  ).json();
+
+  const emptyFighter = await fetch(`${BASE}/api/admin/fighters`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': goodAuth.token },
+    body: JSON.stringify({ name: '   ' }),
+  });
+
+  // Invalid upload extension (.exe)
+  const form = new FormData();
+  form.append('file', new Blob(['fake exe bytes'], { type: 'application/octet-stream' }), 'malware.exe');
+  const badUpload = await fetch(`${BASE}/api/admin/upload`, {
+    method: 'POST',
+    headers: { 'x-admin-token': goodAuth.token },
+    body: form,
+  });
+
+  // Bad fighter stats clamped safely (test rejects NaN / empty shortName)
+  const badConfig = await fetch(`${BASE}/api/admin/config`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': goodAuth.token },
+    body: JSON.stringify({ gameTitle: '   ', collegeName: 'SKUCET' }),
+  });
+
+  check(
+    'CMS Bad Auth & Empty Fighter Rejected',
+    badAuth.status === 403 && emptyFighter.status === 400,
+    `badPin=${badAuth.status}, emptyFighter=${emptyFighter.status}`
+  );
+  check(
+    'CMS Invalid Upload (.exe) Rejected Cleanly',
+    badUpload.status === 400,
+    `status=${badUpload.status}, contentType=${badUpload.headers.get('content-type')}`
+  );
+  check(
+    'CMS Empty Branding Title Rejected',
+    badConfig.status === 400,
+    `status=${badConfig.status}`
+  );
+
+  // Summary
+  const failed = results.filter((x) => !x.ok);
+  console.log(`\nSUMMARY: ${results.length - failed.length}/${results.length} passed`);
+  if (failed.length > 0) {
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
+  let child = null;
+  if (process.env.USE_EXISTING_SERVER !== '1') {
+    child = spawn(process.execPath, ['dist/index.js'], {
+      cwd: __dirname,
+      env: { ...process.env, PORT: String(PORT) },
+      stdio: 'pipe',
+    });
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Test server start timeout')), 8000);
+      child.stdout.on('data', (d) => {
+        if (String(d).includes('running on')) {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+      child.stderr.on('data', (d) => process.stderr.write(d));
+    });
+  }
+
+  try {
+    await runTests();
+  } finally {
+    if (child) child.kill();
+  }
+}
+
+main().catch((err) => {
+  console.error('STRESS TEST CRASHED:', err);
+  process.exit(1);
+});

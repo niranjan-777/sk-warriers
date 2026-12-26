@@ -47,11 +47,26 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
   allowCustomModel = true,
 }) => {
   const containerRef = useRef<THREE.Group>(null);
+  const shadowDiscRef = useRef<THREE.Mesh>(null);
+  const selfRingRef = useRef<THREE.Mesh>(null);
   const smoothedPos = useRef({
     x: runtime?.x ?? positionOverride?.[0] ?? 0,
     y: runtime?.y ?? positionOverride?.[1] ?? 0,
   });
   const animTimeRef = useRef(0);
+
+  const disposeObject3D = (root: THREE.Object3D) => {
+    const mats = new Set<THREE.Material>();
+    root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      if (m.material) {
+        if (Array.isArray(m.material)) m.material.forEach((x) => mats.add(x));
+        else mats.add(m.material);
+      }
+    });
+    mats.forEach((mat) => mat.dispose());
+  };
 
   // Build stylized-real procedural articulated rig
   const rig = useMemo(
@@ -71,6 +86,13 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     ]
   );
 
+  // Dispose procedural rig geometries/materials cleanly when switching fighters or unmounting
+  useEffect(() => {
+    return () => {
+      disposeObject3D(rig.root);
+    };
+  }, [rig]);
+
   // Custom full GLB/FBX model override (when uploaded via /dev-admin)
   const [customGltf, setCustomGltf] = useState<{
     scene: THREE.Group;
@@ -82,6 +104,7 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
   } | null>(null);
   const activeActionRef = useRef<THREE.AnimationAction | null>(null);
 
+  const customLoadedRef = useRef<THREE.Object3D[]>([]);
   useEffect(() => {
     let cancelled = false;
     if (!config.customModelUrl || !allowCustomModel) {
@@ -148,6 +171,7 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
       for (const clip of animations) {
         actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
       }
+      customLoadedRef.current = [scene, auraRing, auraRing2];
       setCustomGltf({ scene, mixer, actions, rigMap, auraRing, auraRing2 });
     };
 
@@ -175,6 +199,10 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     return () => {
       cancelled = true;
       window.clearTimeout(failTimer);
+      for (const obj of customLoadedRef.current) {
+        disposeObject3D(obj);
+      }
+      customLoadedRef.current = [];
     };
   }, [config.customModelUrl, allowCustomModel]);
 
@@ -263,6 +291,16 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
       );
     }
 
+    // Keep ground contact shadow & self-ring locked firmly to the floor during jumps!
+    if (shadowDiscRef.current) {
+      shadowDiscRef.current.position.y = -smoothedPos.current.y + 0.02;
+      const sc = Math.max(0.45, 1 - smoothedPos.current.y * 0.14);
+      shadowDiscRef.current.scale.setScalar(sc);
+    }
+    if (selfRingRef.current) {
+      selfRingRef.current.position.y = -smoothedPos.current.y + 0.03;
+    }
+
     if (customGltf) {
       customGltf.mixer.update(dt);
       const keyList = Object.keys(customGltf.actions);
@@ -347,22 +385,24 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
         <primitive object={rig.root} />
       )}
 
-      {/* Subtle grounding contact shadow disc under fighter */}
+      {/* Grounding contact shadow disc locked to floor in useFrame */}
       <mesh
+        ref={shadowDiscRef}
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -smoothedPos.current.y + 0.02, 0]}
+        position={[0, 0.02, 0]}
       >
-        <circleGeometry args={[0.58, 24]} />
-        <meshBasicMaterial color="#000000" transparent opacity={0.38} depthWrite={false} />
+        <circleGeometry args={[0.58, 20]} />
+        <meshBasicMaterial color="#000000" transparent opacity={0.42} depthWrite={false} />
       </mesh>
 
-      {/* Subtle self-indicator electric ring beneath feet */}
+      {/* Self-indicator electric ring beneath feet */}
       {isSelf && (
         <mesh
+          ref={selfRingRef}
           rotation={[-Math.PI / 2, 0, 0]}
-          position={[0, -smoothedPos.current.y + 0.03, 0]}
+          position={[0, 0.03, 0]}
         >
-          <ringGeometry args={[0.62, 0.72, 28]} />
+          <ringGeometry args={[0.62, 0.72, 24]} />
           <meshBasicMaterial color={config.arcColor} transparent opacity={0.55} depthWrite={false} />
         </mesh>
       )}

@@ -648,6 +648,8 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
           triggerHit(18 + wCfg.damageBonus, wCfg.range + 1.15, true, true);
         }
       }
+      // Guarantee no double-KO inside the same simulation tick
+      if (room.roundPhase !== 'active') break;
     }
   }
 

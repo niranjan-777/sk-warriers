@@ -1,7 +1,23 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SpecialEffectId } from '../types';
+
+// Module-level shared geometries — ZERO per-hit geometry allocation/GC spikes on mobile GPUs!
+const SHARED_GEO = {
+  sphere: new THREE.SphereGeometry(1, 10, 8),
+  plane: new THREE.PlaneGeometry(1, 1),
+  ring: new THREE.RingGeometry(0.52, 0.74, 24),
+  thinRing: new THREE.RingGeometry(0.9, 1.0, 28),
+  octa: new THREE.OctahedronGeometry(1, 0),
+  dodeca: new THREE.DodecahedronGeometry(0.22, 0),
+  cone: new THREE.ConeGeometry(0.28, 1.4, 8),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
+  cylOpen: new THREE.CylinderGeometry(0.38, 0.62, 4.4, 12, 1, true),
+  torus: new THREE.TorusGeometry(0.92, 0.055, 6, 18, Math.PI * 0.72),
+  torusFull: new THREE.TorusGeometry(1, 0.05, 6, 24),
+  dome: new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+};
 
 export interface ActiveBurst {
   id: number;
@@ -144,8 +160,26 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       s: 0.06 + Math.random() * 0.075,
     }));
 
-    return { bolts, sparks };
-  }, [burst.id, burst.heavy, burst.isKO, eff, tx]);
+    const tubeGeos = bolts.map(
+      (curve) =>
+        new THREE.TubeGeometry(
+          curve,
+          8,
+          eff === 'laser_beam' ? 0.085 : burst.isKO ? 0.048 : 0.03,
+          5,
+          false
+        )
+    );
+
+    return { tubeGeos, sparks };
+  }, [burst.id, burst.heavy, burst.isKO, eff, tx, sparkMultiplier]);
+
+  // Dispose per-burst TubeGeometry instances immediately when burst expires
+  useEffect(() => {
+    return () => {
+      for (const g of data.tubeGeos) g.dispose();
+    };
+  }, [data.tubeGeos]);
 
   const progress = Math.min(1, burst.age / burst.maxAge);
   const fade = 1 - progress;
@@ -354,9 +388,11 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         </group>
       )}
 
-      {/* Realistic bright white-gold punch impact hit-flare + crossed light streaks */}
-      <mesh scale={0.45 + progress * (burst.isKO ? 2.8 : burst.heavy ? 1.85 : 1.05)}>
-        <sphereGeometry args={[0.32, 10, 8]} />
+      {/* Realistic bright white-gold punch impact hit-flare + crossed light streaks (pooled geometries) */}
+      <mesh
+        geometry={SHARED_GEO.sphere}
+        scale={(0.45 + progress * (burst.isKO ? 2.8 : burst.heavy ? 1.85 : 1.05)) * 0.32}
+      >
         <meshBasicMaterial
           color="#fffbeb"
           transparent
@@ -366,10 +402,10 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         />
       </mesh>
       <mesh
+        geometry={SHARED_GEO.plane}
         rotation={[0, 0, Math.PI * 0.22 + progress * 0.6]}
         scale={[1.8 + progress * (burst.heavy ? 3.2 : 1.8), 0.14 * fade + 0.04, 0.1]}
       >
-        <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
           color="#fef08a"
           side={THREE.DoubleSide}
@@ -380,10 +416,10 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         />
       </mesh>
       <mesh
+        geometry={SHARED_GEO.plane}
         rotation={[0, 0, -Math.PI * 0.28 - progress * 0.4]}
         scale={[1.5 + progress * (burst.heavy ? 2.6 : 1.5), 0.11 * fade + 0.03, 0.1]}
       >
-        <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
           color="#ffffff"
           side={THREE.DoubleSide}
@@ -397,10 +433,10 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       {/* Fast curved punch motion-blur slash arc */}
       {!eff && (
         <mesh
+          geometry={SHARED_GEO.torus}
           rotation={[0, 0, burst.heavy ? -0.45 + progress * 1.4 : -0.15 + progress * 0.9]}
           scale={0.7 + progress * (burst.heavy ? 1.65 : 1.15)}
         >
-          <torusGeometry args={[0.92, burst.heavy ? 0.065 : 0.04, 6, 18, Math.PI * 0.72]} />
           <meshBasicMaterial
             color={burst.heavy ? '#fde047' : '#e0f2fe'}
             transparent
@@ -412,11 +448,11 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       )}
 
       <mesh
+        geometry={SHARED_GEO.ring}
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, -burst.y + 0.08, 0]}
         scale={0.35 + progress * (burst.isKO ? 6.5 : burst.heavy ? 3.6 : 1.9)}
       >
-        <ringGeometry args={[0.52, 0.74, 32]} />
         <meshBasicMaterial
           color={color}
           side={THREE.DoubleSide}
@@ -427,18 +463,9 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         />
       </mesh>
 
-      {/* Glowing 3D Jagged Lightning / Vortex / Beam Arcs */}
-      {data.bolts.map((curve, bi) => (
-        <mesh key={bi} scale={0.88 + progress * 0.35}>
-          <tubeGeometry
-            args={[
-              curve,
-              10,
-              eff === 'laser_beam' ? 0.085 : burst.isKO ? 0.048 : 0.03,
-              6,
-              false,
-            ]}
-          />
+      {/* Glowing 3D Jagged Lightning / Vortex / Beam Arcs (disposed automatically on expiry) */}
+      {data.tubeGeos.map((geo, bi) => (
+        <mesh key={bi} geometry={geo} scale={0.88 + progress * 0.35}>
           <meshBasicMaterial
             color={bi % 2 === 0 ? color : '#e0f2fe'}
             transparent
@@ -449,16 +476,16 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         </mesh>
       ))}
 
-      {/* 3D Flying Plasma Spark Particles */}
+      {/* 3D Flying Plasma Spark Particles (pooled octahedron geometry) */}
       {data.sparks.map((sp, si) => {
         const t = burst.age;
         return (
           <mesh
             key={si}
+            geometry={SHARED_GEO.octa}
             position={[sp.vx * t, sp.vy * t - 4.8 * t * t, sp.vz * t]}
             scale={[sp.s, sp.s * 2.2, sp.s]}
           >
-            <octahedronGeometry args={[1, 0]} />
             <meshBasicMaterial
               color={si % 3 === 0 ? '#ffffff' : color}
               transparent

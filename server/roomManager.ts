@@ -51,6 +51,7 @@ export class RoomManager {
       matchNumber: 1,
       isFinalRound: false,
       matchWinnerSlot: null,
+      rematchVotes: [false, false],
       roundTimer: 99,
       phaseTimer: 0,
       stageId: store.getConfig().stages[0]?.id || 'academic_corridor',
@@ -101,6 +102,7 @@ export class RoomManager {
       matchNumber: 1,
       isFinalRound: false,
       matchWinnerSlot: null,
+      rematchVotes: [false, false],
       roundTimer: 99,
       phaseTimer: 0,
       stageId: store.getConfig().stages[0]?.id || 'academic_corridor',
@@ -222,6 +224,20 @@ export class RoomManager {
       startNewRound(ref.room, false);
     }
     return ref.room;
+  }
+
+  public voteRematch(socketId: string): RoomInternal | undefined {
+    const ref = this.getBySocket(socketId);
+    if (!ref) return undefined;
+    const room = ref.room;
+    if (room.phase !== 'fighting' || room.roundPhase !== 'match_over') return room;
+    room.rematchVotes[ref.slot] = true;
+    if (room.isAiMode) room.rematchVotes[1] = true;
+    room.lastActivityAt = Date.now();
+    if (room.rematchVotes[0] && room.rematchVotes[1]) {
+      startNewRound(room, false, true);
+    }
+    return room;
   }
 
   public switchFighter(socketId: string): RoomInternal | undefined {

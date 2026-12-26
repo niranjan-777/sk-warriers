@@ -54,6 +54,7 @@ export const DevAdminPage: React.FC = () => {
   const [specialEffects, setSpecialEffects] = useState<SpecialEffectMeta[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [draftFighter, setDraftFighter] = useState<FighterConfig | null>(null);
+  const [replaceDefaults, setReplaceDefaults] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -167,12 +168,16 @@ export const DevAdminPage: React.FC = () => {
       const resp = await fetch('/api/admin/fighters', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify(draftFighter),
+        body: JSON.stringify({
+          ...draftFighter,
+          replaceDefaults: Boolean(replaceDefaults && draftFighter.customModelUrl),
+        }),
       });
       const data = (await resp.json()) as {
         ok?: boolean;
         fighters: FighterConfig[];
         fighter: FighterConfig;
+        defaultsReplaced?: boolean;
         error?: string;
       };
       if (resp.status === 401) {
@@ -183,7 +188,11 @@ export const DevAdminPage: React.FC = () => {
       setFighters(data.fighters);
       setSelectedId(data.fighter.id);
       setDraftFighter(structuredClone(data.fighter));
-      showToast(`Saved ${data.fighter.name} live!`);
+      showToast(
+        data.defaultsReplaced && replaceDefaults && draftFighter.customModelUrl
+          ? `Saved ${data.fighter.name} & permanently replaced default starters!`
+          : `Saved ${data.fighter.name} live!`
+      );
     } catch (err) {
       showToast((err as Error).message);
     } finally {
@@ -726,6 +735,19 @@ export const DevAdminPage: React.FC = () => {
                           Clear custom 3D/texture uploads (revert to base stylized-real rig)
                         </button>
                       )}
+
+                      {/* Permanent Default Replacement Toggle (checked by default) */}
+                      <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
+                        <input
+                          type="checkbox"
+                          checked={replaceDefaults}
+                          onChange={(e) => setReplaceDefaults(e.target.checked)}
+                          className="h-4 w-4 accent-amber-400"
+                        />
+                        <span>
+                          <strong>Replace default starter fighters permanently</strong> when saving a custom 3D model (persists across restarts)
+                        </span>
+                      </label>
                     </div>
                   </div>
 

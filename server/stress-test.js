@@ -175,7 +175,7 @@ async function runTests() {
 
   for (const c of stormClients) c.disconnect();
 
-  // --- TEST 6: 20 consecutive KOs / Best-of-3 auto-rematch stability (direct engine) ---
+  // --- TEST 6: 20 consecutive KOs across Best-of-3 matches (2s celebration -> pause at match_over -> Play Next Best of 3!) ---
   const engine = require('./dist/gameEngine.js');
   const memBefore = process.memoryUsage().heapUsed;
   const r = {
@@ -188,6 +188,7 @@ async function runTests() {
     matchNumber: 1,
     isFinalRound: false,
     matchWinnerSlot: null,
+    rematchVotes: [false, false],
     roundTimer: 99,
     phaseTimer: 0,
     stageId: 'academic_corridor',
@@ -211,10 +212,10 @@ async function runTests() {
   let kos = 0;
   let totalMatches = 0;
   let koBug = false;
+  let pausedProperly = true;
   for (let koTarget = 0; koTarget < 20; koTarget++) {
     const attacker = koTarget % 2;
     const victim = 1 - attacker;
-    // Fast-forward intro if needed
     for (let t = 0; t < 180; t++) {
       engine.stepRoom(r, 1 / 60);
       if (r.roundPhase === 'active') break;
@@ -229,23 +230,36 @@ async function runTests() {
     r.players[victim].facing = -1;
     r.players[victim].hp = 4;
     r.inputs[attacker].heavy = true;
-    const prevMatch = r.matchNumber;
     for (let t = 0; t < 60 * 8; t++) {
       engine.stepRoom(r, 1 / 60);
       if (r.players[0].hp < 0 || r.players[1].hp < 0) koBug = true;
       if (r.events.length > 32) koBug = true;
+      if (r.roundPhase === 'match_over') {
+        // Verify match stays PAUSED and does NOT auto-restart!
+        for (let w = 0; w < 60 * 3; w++) {
+          engine.stepRoom(r, 1 / 60);
+        }
+        if (r.roundPhase !== 'match_over') pausedProperly = false;
+        kos++;
+        totalMatches++;
+        // Simulate both players tapping "Play Next Best of 3"
+        engine.startNewRound(r, false, true);
+        if (r.players[0].hp !== 100 || r.players[1].hp !== 100 || r.players[0].roundWins !== 0 || r.players[1].roundWins !== 0) {
+          koBug = true;
+        }
+        break;
+      }
       if (r.roundPhase === 'intro' && t > 20) {
         kos++;
-        if (r.matchNumber > prevMatch) totalMatches++;
         break;
       }
     }
   }
   const memDeltaMb = ((process.memoryUsage().heapUsed - memBefore) / (1024 * 1024)).toFixed(2);
   check(
-    '20 Consecutive KOs / Rematches',
-    !koBug && kos === 20 && totalMatches >= 6,
-    `kos=${kos}/20, matchesCompleted=${totalMatches}, heapDelta=${memDeltaMb}MB, finalSets=[${r.players[0].setsWon},${r.players[1].setsWon}]`
+    '20 KOs + Best-of-3 Pause & Rematch Reset',
+    !koBug && pausedProperly && kos === 20 && totalMatches >= 6,
+    `kos=${kos}/20, matchesCompleted=${totalMatches}, stayedPaused=${pausedProperly}, heapDelta=${memDeltaMb}MB, finalSets=[${r.players[0].setsWon},${r.players[1].setsWon}]`
   );
 
   // --- TEST 7: CMS Auth & Validation Edge Cases ---

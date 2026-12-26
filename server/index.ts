@@ -214,7 +214,10 @@ const isHexColor = (c: unknown, fb: string) =>
 
 app.post('/api/admin/fighters', requireAdmin, (req, res) => {
   try {
-    const f = req.body as FighterConfig;
+    const payload = req.body as FighterConfig & { replaceDefaults?: boolean };
+    const replaceDefaults = Boolean(payload?.replaceDefaults);
+    const f = { ...payload } as FighterConfig;
+    delete (f as unknown as { replaceDefaults?: boolean }).replaceDefaults;
     if (!f?.name?.trim()) {
       res.status(400).json({ ok: false, error: 'Fighter name is required.' });
       return;
@@ -246,9 +249,9 @@ app.post('/api/admin/fighters', requireAdmin, (req, res) => {
         volume: clampNum(f.audioFx.volume, 0.2, 1.5, 1.0),
       };
     }
-    const list = store.upsertFighter(f);
+    const list = store.upsertFighter(f, replaceDefaults);
     broadcastLiveData();
-    res.json({ ok: true, fighters: list, fighter: f });
+    res.json({ ok: true, fighters: list, fighter: f, defaultsReplaced: store.getMeta().defaultsReplaced });
   } catch (err) {
     res.status(400).json({ ok: false, error: (err as Error).message });
   }
@@ -463,6 +466,11 @@ io.on('connection', (socket) => {
     if (now - rate.lastEmote < 1400) return;
     rate.lastEmote = now;
     const room = roomManager.triggerEmote(socket.id, payload?.text || '');
+    if (room) io.to(room.code).emit('room:state', serializeRoom(room, false));
+  });
+
+  socket.on('room:rematch', () => {
+    const room = roomManager.voteRematch(socket.id);
     if (room) io.to(room.code).emit('room:state', serializeRoom(room, false));
   });
 

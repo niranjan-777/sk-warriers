@@ -229,11 +229,12 @@ export interface RoomStateSnapshot {
   isAiMode: boolean;
   aiDifficulty: AiDifficulty;
   phase: 'lobby' | 'fighting';
-  roundPhase: 'intro' | 'active' | 'ko_slowmo' | 'ko_banner' | 'match_winner';
+  roundPhase: 'intro' | 'active' | 'ko_slowmo' | 'ko_banner' | 'match_winner' | 'match_over';
   roundNumber: number;
   matchNumber: number;
   isFinalRound: boolean;
   matchWinnerSlot: 0 | 1 | null;
+  rematchVotes: [boolean, boolean];
   roundTimer: number;
   phaseTimer: number;
   stageId: StageId;

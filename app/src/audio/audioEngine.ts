@@ -466,3 +466,16 @@ class AudioEngine {
 }
 
 export const audioEngine = new AudioEngine();
+
+// Automatically unlock Web Audio API on the very first user gesture (iOS Safari + Android Chrome)
+if (typeof window !== 'undefined') {
+  const unlockOnce = () => {
+    audioEngine.ensureUnlocked();
+    window.removeEventListener('pointerdown', unlockOnce);
+    window.removeEventListener('touchstart', unlockOnce);
+    window.removeEventListener('keydown', unlockOnce);
+  };
+  window.addEventListener('pointerdown', unlockOnce, { passive: true });
+  window.addEventListener('touchstart', unlockOnce, { passive: true });
+  window.addEventListener('keydown', unlockOnce, { passive: true });
+}

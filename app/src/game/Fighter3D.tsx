@@ -3,7 +3,6 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { FighterAnimState, FighterConfig, FighterRuntimeState, RoomStateSnapshot } from '../types';
 import { buildStylizedFighterRig, updateRigAnimation } from './fighterRig';
 import {
@@ -11,6 +10,7 @@ import {
   HumanoidRigMap,
   updateHumanoidAnimation,
 } from './humanoidAnimator';
+import { instantiateCachedModel, loadAndPinModel } from './modelCache';
 import { buildWeaponMeshes } from './weapons';
 
 interface Fighter3DProps {
@@ -104,6 +104,7 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
   } | null>(null);
   const activeActionRef = useRef<THREE.AnimationAction | null>(null);
 
+  // Load & PIN custom .glb/.gltf/.fbx model in global match cache so it NEVER disappears mid-fight!
   const customLoadedRef = useRef<THREE.Object3D[]>([]);
   useEffect(() => {
     let cancelled = false;
@@ -112,93 +113,55 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
       return;
     }
     const url = config.customModelUrl;
-    const isFbx = url.toLowerCase().split('?')[0].endsWith('.fbx');
-    // Timeout guard so slow/large FBX never hangs mobile browsers
-    const failTimer = window.setTimeout(() => {
-      if (!cancelled) setCustomGltf(null);
-    }, 15000);
 
-    const normalizeAndMount = (scene: THREE.Group, animations: THREE.AnimationClip[]) => {
-      if (cancelled) return;
-      const box = new THREE.Box3().setFromObject(scene);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      if (size.y > 0.01) {
-        const s = 1.85 / size.y;
-        scene.scale.setScalar(s);
-        box.setFromObject(scene);
-      }
-      scene.position.y -= box.min.y;
-      scene.userData.baseRootY = scene.position.y;
-      scene.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
+    loadAndPinModel(url)
+      .then((entry) => {
+        if (cancelled) return;
+        const scene = instantiateCachedModel(entry);
+        const rigMap = buildHumanoidRigMap(scene);
+
+        // Attach assigned 3D electrical lab weapon to hand bones when present
+        if (rigMap && (rigMap.rightHand || rigMap.leftHand)) {
+          const w = buildWeaponMeshes(config.weaponId, config.arcColor);
+          const invScale = 1 / Math.max(0.001, scene.scale.x);
+          w.rightHandGroup.scale.setScalar(invScale);
+          w.leftHandGroup.scale.setScalar(invScale);
+          if (rigMap.rightHand) rigMap.rightHand.bone.add(w.rightHandGroup);
+          if (rigMap.leftHand) rigMap.leftHand.bone.add(w.leftHandGroup);
         }
+
+        const auraMat = new THREE.MeshStandardMaterial({
+          color: config.arcColor,
+          emissive: new THREE.Color(config.arcColor),
+          emissiveIntensity: 3.0,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.018, 8, 28), auraMat);
+        auraRing.rotation.x = Math.PI / 2;
+        auraRing.position.y = 0.08;
+        const auraRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.014, 6, 24), auraMat);
+        auraRing2.position.y = 1.05;
+
+        const mixer = new THREE.AnimationMixer(scene);
+        const actions: Record<string, THREE.AnimationAction> = {};
+        for (const clip of entry.animations) {
+          actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+        }
+
+        customLoadedRef.current = [auraRing, auraRing2];
+        setCustomGltf({ scene, mixer, actions, rigMap, auraRing, auraRing2 });
+      })
+      .catch((err) => {
+        console.warn('[Fighter3D] Failed loading custom model:', url, err);
+        if (!cancelled) setCustomGltf(null);
       });
 
-      // Auto-map humanoid bones so static .fbx/.glb avatars get full skeletal fighting animations!
-      const rigMap = buildHumanoidRigMap(scene);
-
-      // Attach assigned 3D electrical lab weapon to hand bones when present
-      if (rigMap && (rigMap.rightHand || rigMap.leftHand)) {
-        const w = buildWeaponMeshes(config.weaponId, config.arcColor);
-        const invScale = 1 / Math.max(0.001, scene.scale.x);
-        w.rightHandGroup.scale.setScalar(invScale);
-        w.leftHandGroup.scale.setScalar(invScale);
-        if (rigMap.rightHand) rigMap.rightHand.bone.add(w.rightHandGroup);
-        if (rigMap.leftHand) rigMap.leftHand.bone.add(w.leftHandGroup);
-      }
-
-      // Add glowing 440V surge aura rings around custom avatar
-      const auraMat = new THREE.MeshStandardMaterial({
-        color: config.arcColor,
-        emissive: new THREE.Color(config.arcColor),
-        emissiveIntensity: 3.0,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.018, 10, 36), auraMat);
-      auraRing.rotation.x = Math.PI / 2;
-      auraRing.position.y = 0.08;
-      const auraRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.014, 8, 32), auraMat);
-      auraRing2.position.y = 1.05;
-
-      const mixer = new THREE.AnimationMixer(scene);
-      const actions: Record<string, THREE.AnimationAction> = {};
-      for (const clip of animations) {
-        actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
-      }
-      customLoadedRef.current = [scene, auraRing, auraRing2];
-      setCustomGltf({ scene, mixer, actions, rigMap, auraRing, auraRing2 });
-    };
-
-    if (isFbx) {
-      const fbxLoader = new FBXLoader();
-      fbxLoader.load(
-        url,
-        (fbx) => normalizeAndMount(fbx, fbx.animations || []),
-        undefined,
-        () => {
-          if (!cancelled) setCustomGltf(null);
-        }
-      );
-    } else {
-      const loader = new GLTFLoader();
-      loader.load(
-        url,
-        (gltf) => normalizeAndMount(gltf.scene, gltf.animations || []),
-        undefined,
-        () => {
-          if (!cancelled) setCustomGltf(null);
-        }
-      );
-    }
     return () => {
       cancelled = true;
-      window.clearTimeout(failTimer);
+      // Only dispose transient aura rings — NEVER dispose the pinned model cache mid-match!
       for (const obj of customLoadedRef.current) {
         disposeObject3D(obj);
       }

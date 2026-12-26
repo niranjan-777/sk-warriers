@@ -20,7 +20,8 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     shadows: false,
     shadowMapSize: 256,
     antialias: false,
-    loadCustomModels: false,
+    // Always keep uploaded custom 3D avatars loaded on EVERY quality level (never swap to default mid-match!)
+    loadCustomModels: true,
     sparkMultiplier: 0.45,
     dustCount: 45,
   },

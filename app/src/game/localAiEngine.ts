@@ -128,6 +128,7 @@ export class LocalAiEngine {
       matchNumber: 1,
       isFinalRound: false,
       matchWinnerSlot: null,
+      rematchVotes: [false, false],
       roundTimer: ROUND_TIME_SEC,
       phaseTimer: 0,
       stageId: stageId || config.stages[0]?.id || 'academic_corridor',
@@ -215,6 +216,11 @@ export class LocalAiEngine {
     if (this.snapshot.players[1]) this.snapshot.players[1].ready = true;
   }
 
+  public requestRematch() {
+    if (this.snapshot.roundPhase !== 'match_over') return;
+    this.startNewRound(false, true);
+  }
+
   public startMatch() {
     if (this.snapshot.players[0]) this.snapshot.players[0].ready = true;
     this.startNewRound(false, false);
@@ -237,6 +243,7 @@ export class LocalAiEngine {
     const isFinal = p0.roundWins === 1 && p1.roundWins === 1;
     this.snapshot.isFinalRound = isFinal;
     this.snapshot.matchWinnerSlot = null;
+    this.snapshot.rematchVotes = [false, false];
 
     const prevWinner = this.snapshot.winnerSlot;
     this.snapshot.phase = 'fighting';
@@ -315,7 +322,7 @@ export class LocalAiEngine {
 
     this.snapshot.winnerSlot = wSlot;
     this.snapshot.roundPhase = 'ko_slowmo';
-    this.snapshot.phaseTimer = wonMatch ? 1.8 : 1.5;
+    this.snapshot.phaseTimer = wonMatch ? 0.9 : 1.35;
     this.snapshot.timeScale = 0.28;
     this.snapshot.blackout = shortCircuit ? 0.92 : 0.35;
     this.snapshot.bannerText = shortCircuit
@@ -428,7 +435,8 @@ export class LocalAiEngine {
         if (r.matchWinnerSlot !== null) {
           const mw = r.players[r.matchWinnerSlot];
           r.roundPhase = 'match_winner';
-          r.phaseTimer = 2.5;
+          // Punchy 2.0-second Winner Celebration before Play Next Best of 3 / Exit Room overlay
+          r.phaseTimer = 2.0;
           r.bannerText = `${mw?.nickname || 'CHAMPION'} WINS!`;
           r.bannerSubtext = `${this.config.winnerBannerText} • SETS: ${p0.setsWon} — ${p1.setsWon}`;
         } else {
@@ -445,9 +453,16 @@ export class LocalAiEngine {
     } else if (r.roundPhase === 'match_winner') {
       r.phaseTimer -= rawDt;
       if (r.phaseTimer <= 0) {
-        this.startNewRound(false, true);
+        // STOP auto-restarting! Pause cleanly until user clicks Play Next Best of 3 or Exit Room
+        r.roundPhase = 'match_over';
+        r.phaseTimer = 0;
+        r.timeScale = 1.0;
+        r.blackout = 0;
+        r.rematchVotes = [false, true];
         return;
       }
+    } else if (r.roundPhase === 'match_over') {
+      return;
     }
 
     this.stepAi(rawDt);

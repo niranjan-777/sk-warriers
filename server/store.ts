@@ -11,6 +11,13 @@ export const AUDIO_DIR = path.join(UPLOADS_DIR, 'audio');
 
 const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 const FIGHTERS_PATH = path.join(DATA_DIR, 'fighters.json');
+const META_PATH = path.join(DATA_DIR, 'meta.json');
+
+export const DEFAULT_FIGHTER_IDS = new Set(DEFAULT_FIGHTERS.map((f) => f.id));
+
+interface StoreMeta {
+  defaultsReplaced: boolean;
+}
 
 export function ensureDirs() {
   for (const dir of [DATA_DIR, UPLOADS_DIR, MODELS_DIR, TEXTURES_DIR, AUDIO_DIR]) {
@@ -23,13 +30,34 @@ export function ensureDirs() {
 class Store {
   private config: GameConfig;
   private fighters: FighterConfig[];
+  private meta: StoreMeta;
 
   constructor() {
     ensureDirs();
+    this.meta = this.loadJson<StoreMeta>(META_PATH, { defaultsReplaced: false });
     this.config = this.loadJson<GameConfig>(CONFIG_PATH, DEFAULT_CONFIG);
-    this.fighters = this.loadJson<FighterConfig[]>(FIGHTERS_PATH, DEFAULT_FIGHTERS);
+    // Respect permanent default replacement across server restarts!
+    if (fs.existsSync(FIGHTERS_PATH)) {
+      this.fighters = this.loadJson<FighterConfig[]>(FIGHTERS_PATH, this.meta.defaultsReplaced ? [] : DEFAULT_FIGHTERS);
+      if (this.meta.defaultsReplaced) {
+        this.fighters = this.fighters.filter(
+          (f) => !DEFAULT_FIGHTER_IDS.has(f.id) || Boolean(f.customModelUrl)
+        );
+      }
+    } else {
+      this.fighters = this.meta.defaultsReplaced ? [] : structuredClone(DEFAULT_FIGHTERS);
+    }
     this.saveConfig(this.config);
     this.saveFighters(this.fighters);
+    this.saveMeta();
+  }
+
+  private saveMeta() {
+    fs.writeFileSync(META_PATH, JSON.stringify(this.meta, null, 2), 'utf-8');
+  }
+
+  public getMeta(): StoreMeta {
+    return this.meta;
   }
 
   private loadJson<T>(filePath: string, fallback: T): T {
@@ -78,7 +106,15 @@ class Store {
     return this.fighters;
   }
 
-  public upsertFighter(fighter: FighterConfig): FighterConfig[] {
+  public upsertFighter(fighter: FighterConfig, replaceDefaults = false): FighterConfig[] {
+    if (replaceDefaults && fighter.customModelUrl) {
+      // Permanently purge built-in starter fighters that have no custom model uploaded
+      this.fighters = this.fighters.filter(
+        (f) => f.id === fighter.id || !DEFAULT_FIGHTER_IDS.has(f.id) || Boolean(f.customModelUrl)
+      );
+      this.meta.defaultsReplaced = true;
+      this.saveMeta();
+    }
     const idx = this.fighters.findIndex((f) => f.id === fighter.id);
     if (idx >= 0) {
       this.fighters[idx] = fighter;
@@ -89,14 +125,16 @@ class Store {
   }
 
   public deleteFighter(id: string): FighterConfig[] {
-    if (this.fighters.length <= 2) {
-      throw new Error('At least 2 fighters must remain for 1v1 combat.');
+    if (this.fighters.length <= 1) {
+      throw new Error('At least 1 fighter must remain in the roster.');
     }
     const next = this.fighters.filter((f) => f.id !== id);
     return this.saveFighters(next);
   }
 
   public resetDefaults(): { config: GameConfig; fighters: FighterConfig[] } {
+    this.meta.defaultsReplaced = false;
+    this.saveMeta();
     this.saveConfig(structuredClone(DEFAULT_CONFIG));
     this.saveFighters(structuredClone(DEFAULT_FIGHTERS));
     return { config: this.config, fighters: this.fighters };

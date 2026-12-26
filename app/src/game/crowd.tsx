@@ -9,9 +9,9 @@ interface SpectatorCrowdProps {
 }
 
 /**
- * Lightweight InstancedMesh cheering college student crowd standing in long rows
- * along both sides behind the fighters.
- * Uses only 4 draw calls total (torsos, heads, legs, raised arms) for locked 60 FPS on phones!
+ * Lightweight InstancedMesh cheering humanoid college student crowd lined up
+ * behind the fighting lane. Uses smooth CapsuleGeometry torsos/legs/arms
+ * (no blocky box figures!) with only 4 draw calls total for locked 60 FPS on phones.
  */
 export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isLowQuality }) => {
   const torsosRef = useRef<THREE.InstancedMesh>(null);
@@ -20,7 +20,7 @@ export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isL
   const armsRef = useRef<THREE.InstancedMesh>(null);
 
   const spectators = useMemo(() => {
-    const count = isLowQuality ? 16 : 26;
+    const count = isLowQuality ? 16 : 24;
     const shirts = [
       '#0284c7',
       '#dc2626',
@@ -37,18 +37,15 @@ export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isL
 
     const list: { x: number; z: number; phase: number; scale: number; shirt: string; skin: string }[] = [];
     for (let i = 0; i < count; i++) {
-      // Spread in long campus crowd rows flanking left & right and wrapping gently across the back
       const t = i / (count - 1);
-      const x = -11.2 + t * 22.4 + (Math.random() - 0.5) * 0.45;
-      // Slightly behind fighting lane so fighters stay 100% clear
+      const x = -11.0 + t * 22.0 + (Math.random() - 0.5) * 0.4;
       const row = i % 2;
-      const z = row === 0 ? -1.95 - Math.abs(x) * 0.04 : -2.65 - (Math.random() * 0.35);
-      // Avoid standing right inside corridor front pillars at exact center
+      const z = row === 0 ? -1.95 - Math.abs(x) * 0.04 : -2.65 - Math.random() * 0.3;
       list.push({
         x,
         z,
         phase: Math.random() * Math.PI * 2,
-        scale: 0.88 + Math.random() * 0.16,
+        scale: 0.9 + Math.random() * 0.14,
         shirt: shirts[i % shirts.length],
         skin: skins[i % skins.length],
       });
@@ -82,35 +79,35 @@ export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isL
     for (let i = 0; i < spectators.length; i++) {
       const s = spectators[i];
       const bounceFreq = 2.6 + hype * 7.5;
-      const bounceAmp = 0.025 + hype * 0.17;
+      const bounceAmp = 0.02 + hype * 0.16;
       const jump = Math.abs(Math.sin(t * bounceFreq + s.phase)) * bounceAmp;
       const faceYaw = Math.atan2(0 - s.x, 1.5 - s.z);
 
-      // Legs
-      dummy.position.set(s.x, 0.42 * s.scale + jump * 0.35, s.z);
+      // Sculpted jeans lower body
+      dummy.position.set(s.x, 0.44 * s.scale + jump * 0.35, s.z);
       dummy.rotation.set(0, faceYaw, 0);
-      dummy.scale.set(s.scale, s.scale, s.scale);
+      dummy.scale.set(s.scale, s.scale, s.scale * 0.8);
       dummy.updateMatrix();
       legsRef.current.setMatrixAt(i, dummy.matrix);
 
-      // Torso
-      dummy.position.set(s.x, 1.0 * s.scale + jump, s.z);
-      dummy.rotation.set(0, faceYaw, Math.sin(t * 2.1 + s.phase) * 0.06);
-      dummy.scale.set(s.scale, s.scale, s.scale);
+      // Contoured hoodie/tee upper body
+      dummy.position.set(s.x, 1.02 * s.scale + jump, s.z);
+      dummy.rotation.set(0, faceYaw, Math.sin(t * 2.1 + s.phase) * 0.055);
+      dummy.scale.set(s.scale * 1.15, s.scale, s.scale * 0.78);
       dummy.updateMatrix();
       torsosRef.current.setMatrixAt(i, dummy.matrix);
 
       // Head
-      dummy.position.set(s.x, 1.48 * s.scale + jump * 1.12, s.z);
+      dummy.position.set(s.x, 1.5 * s.scale + jump * 1.12, s.z);
       dummy.rotation.set(0, faceYaw, 0);
-      dummy.scale.set(s.scale, s.scale, s.scale);
+      dummy.scale.set(s.scale * 0.92, s.scale * 1.05, s.scale * 0.95);
       dummy.updateMatrix();
       headsRef.current.setMatrixAt(i, dummy.matrix);
 
-      // Cheering arms gently waving upward during hype
-      const armWave = Math.sin(t * (3.0 + hype * 8.5) + s.phase) * (0.2 + hype * 0.42);
-      dummy.position.set(s.x, (1.22 + hype * 0.14) * s.scale + jump, s.z);
-      dummy.rotation.set(0, faceYaw, armWave);
+      // Cheering rounded arms raised gently up/down
+      const armTilt = -0.35 + hype * -0.45 + Math.sin(t * (3.2 + hype * 8.5) + s.phase) * (0.18 + hype * 0.25);
+      dummy.position.set(s.x, (1.2 + hype * 0.14) * s.scale + jump, s.z);
+      dummy.rotation.set(armTilt, faceYaw, Math.sin(t * 2.5 + s.phase) * 0.15);
       dummy.scale.set(s.scale, s.scale, s.scale);
       dummy.updateMatrix();
       armsRef.current.setMatrixAt(i, dummy.matrix);
@@ -127,19 +124,19 @@ export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isL
   return (
     <group>
       <instancedMesh ref={legsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <boxGeometry args={[0.3, 0.84, 0.18]} />
+        <capsuleGeometry args={[0.14, 0.56, 4, 8]} />
         <meshLambertMaterial color="#1e293b" />
       </instancedMesh>
       <instancedMesh ref={torsosRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <boxGeometry args={[0.38, 0.56, 0.22]} />
+        <capsuleGeometry args={[0.175, 0.34, 4, 10]} />
         <meshLambertMaterial />
       </instancedMesh>
       <instancedMesh ref={headsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <sphereGeometry args={[0.145, 8, 8]} />
+        <sphereGeometry args={[0.14, 8, 8]} />
         <meshLambertMaterial />
       </instancedMesh>
       <instancedMesh ref={armsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <boxGeometry args={[0.56, 0.1, 0.1]} />
+        <capsuleGeometry args={[0.055, 0.44, 3, 6]} />
         <meshLambertMaterial />
       </instancedMesh>
     </group>

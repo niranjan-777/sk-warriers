@@ -9,6 +9,7 @@ import { RotateOverlay } from './components/RotateOverlay';
 import { TouchControls } from './components/TouchControls';
 import { ArenaCanvas } from './game/ArenaCanvas';
 import { LocalAiEngine } from './game/localAiEngine';
+import { clearModelCacheExcept, loadAndPinModel } from './game/modelCache';
 import { getSocket } from './net/socket';
 import {
   AiDifficulty,
@@ -100,22 +101,28 @@ function GameShell() {
         setConfig(data.config);
         setFighters(data.fighters);
         setPreloadPct(62);
-        setPreloadLabel('Caching fighters...');
-        if (quality.level !== 'low') {
-          const urls = data.fighters.flatMap((f) =>
-            Object.values(f.voices || {})
-              .map((v) => v?.audioUrl)
-              .filter(Boolean)
-          ) as string[];
-          await Promise.allSettled(urls.slice(0, 8).map((u) => audioEngine.preloadClip(u)));
-        }
+        setPreloadLabel('Caching fighters & audio...');
+        // ALWAYS preload ALL voice clips & custom 3D models regardless of LOW/MEDIUM/HIGH quality!
+        const audioUrls = data.fighters.flatMap((f) =>
+          Object.values(f.voices || {})
+            .map((v) => v?.audioUrl)
+            .filter(Boolean)
+        ) as string[];
+        const sfxUrls = data.fighters.map((f) => f.specialSfxUrl).filter(Boolean) as string[];
+        const modelUrls = Array.from(
+          new Set(data.fighters.map((f) => f.customModelUrl).filter(Boolean) as string[])
+        );
+        await Promise.allSettled([
+          ...[...audioUrls, ...sfxUrls].slice(0, 16).map((u) => audioEngine.preloadClip(u)),
+          ...modelUrls.slice(0, 4).map((u) => loadAndPinModel(u)),
+        ]);
         setPreloadPct(90);
         setPreloadLabel('Warming 3D arena...');
       })
       .catch(() => {
         setPreloadLabel('Waiting for server connection...');
       });
-  }, [quality.level]);
+  }, []);
 
   // Dismiss preloader smoothly once scene is created & data loaded
   useEffect(() => {
@@ -529,8 +536,24 @@ function GameShell() {
     getSocket().emit('room:switch_fighter');
   };
 
+  const handleRematch = () => {
+    audioEngine.ensureUnlocked();
+    if (localAiRef.current) {
+      localAiRef.current.requestRematch();
+      const events = localAiRef.current.flushEvents();
+      localAiRef.current.snapshot.events = events;
+      applySnapshot(localAiRef.current.snapshot, true);
+      localAiRef.current.snapshot.events = [];
+      return;
+    }
+    getSocket().emit('room:rematch');
+  };
+
   const handleExitRoom = () => {
     setEmoteWheelOpen(false);
+    // Cleanly dispose any unused models only AFTER leaving the match
+    const keepUrls = fightersRef.current.map((f) => f.customModelUrl).filter(Boolean) as string[];
+    clearModelCacheExcept(keepUrls);
     if (localAiRef.current) {
       localAiRef.current = null;
       roomRef.current = null;
@@ -624,30 +647,33 @@ function GameShell() {
         />
       )}
 
-      {/* Active Endless Best-of-3 Combat HUD & Touch Controls */}
+      {/* Active Best-of-3 Combat HUD & Touch Controls */}
       {config && roomState && roomState.phase === 'fighting' && mySlot !== null && (
-        <>
-          <FightHUD
-            config={config}
-            fighters={fighters}
-            roomState={roomState}
-            mySlot={mySlot}
-            pingMs={localAiRef.current ? 0 : pingMs}
-            muted={muted}
-            popups={popups}
-            onToggleMute={toggleMute}
-            onSwitchFighter={handleSwitchFighter}
-            onExitRoom={handleExitRoom}
-            onSendEmote={handleSendEmote}
-            emoteWheelOpen={emoteWheelOpen}
-            onToggleEmoteWheel={() => setEmoteWheelOpen((v) => !v)}
-          />
-          <TouchControls
-            surgeReady={surgeReady}
-            specialLabel={config.specialMeterLabel}
-            onInputChange={updateInputKey}
-          />
-        </>
+        <FightHUD
+          config={config}
+          fighters={fighters}
+          roomState={roomState}
+          mySlot={mySlot}
+          pingMs={localAiRef.current ? 0 : pingMs}
+          muted={muted}
+          popups={popups}
+          onToggleMute={toggleMute}
+          onSwitchFighter={handleSwitchFighter}
+          onExitRoom={handleExitRoom}
+          onRematch={handleRematch}
+          onSendEmote={handleSendEmote}
+          emoteWheelOpen={emoteWheelOpen}
+          onToggleEmoteWheel={() => setEmoteWheelOpen((v) => !v)}
+        />
+      )}
+
+      {/* Hide touch controls cleanly during post-match overlay */}
+      {config && roomState && roomState.phase === 'fighting' && mySlot !== null && roomState.roundPhase !== 'match_over' && (
+        <TouchControls
+          surgeReady={surgeReady}
+          specialLabel={config.specialMeterLabel}
+          onInputChange={updateInputKey}
+        />
       )}
 
       {/* Branded 3D Asset Preloader */}

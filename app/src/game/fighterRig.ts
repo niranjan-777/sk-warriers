@@ -121,33 +121,62 @@ export function buildStylizedFighterRig(config: FighterConfig): FighterRigHandle
   pelvis.position.set(0, 0.94, 0);
   root.add(pelvis);
 
-  // Pelvis / belt
-  const hipMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(torsoW * 0.88, hipW * 1.45, 0.2, 16),
-    pantMat
-  );
+  // Smooth contoured pelvis / jeans seat (LatheGeometry — no blocky box hips!)
+  const pelvisProfile = isFemale
+    ? [
+        new THREE.Vector2(0.0, -0.1),
+        new THREE.Vector2(hipW * 1.38, -0.08),
+        new THREE.Vector2(hipW * 1.52, 0.02),
+        new THREE.Vector2(torsoW * 0.85, 0.12),
+        new THREE.Vector2(0.0, 0.12),
+      ]
+    : [
+        new THREE.Vector2(0.0, -0.1),
+        new THREE.Vector2(hipW * 1.32, -0.08),
+        new THREE.Vector2(hipW * 1.38, 0.02),
+        new THREE.Vector2(torsoW * 0.9, 0.12),
+        new THREE.Vector2(0.0, 0.12),
+      ];
+  const hipMesh = new THREE.Mesh(new THREE.LatheGeometry(pelvisProfile, 16), pantMat);
   hipMesh.scale.set(1.06, 1, 0.72);
   hipMesh.castShadow = true;
   pelvis.add(hipMesh);
 
   const belt = new THREE.Mesh(
-    new THREE.CylinderGeometry(torsoW * 0.9, torsoW * 0.9, 0.055, 16),
+    new THREE.TorusGeometry(torsoW * 0.88, 0.028, 8, 18),
     secondaryMat
   );
-  belt.scale.set(1.07, 1, 0.74);
-  belt.position.y = 0.085;
+  belt.rotation.x = Math.PI / 2;
+  belt.scale.set(1.04, 0.74, 1);
+  belt.position.y = 0.095;
   pelvis.add(belt);
 
   const spine = new THREE.Group();
   spine.position.set(0, 0.12, 0);
   pelvis.add(spine);
 
-  const waist = new THREE.Mesh(
-    new THREE.CylinderGeometry(torsoW * 0.95, torsoW * 0.82, 0.22, 16),
-    primaryMat
-  );
-  waist.scale.set(1.02, 1, 0.72);
-  waist.position.y = 0.11;
+  // Sculpted hoodie/tee waist & tapered athletic torso (LatheGeometry!)
+  const torsoProfile = isFemale
+    ? [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(torsoW * 0.88, 0.02),
+        new THREE.Vector2(torsoW * 0.78, 0.18),
+        new THREE.Vector2(torsoW * 0.96, 0.34),
+        new THREE.Vector2(shoulderW * 0.95, 0.48),
+        new THREE.Vector2(shoulderW * 0.76, 0.56),
+        new THREE.Vector2(0.0, 0.56),
+      ]
+    : [
+        new THREE.Vector2(0.0, 0.0),
+        new THREE.Vector2(torsoW * 0.88, 0.02),
+        new THREE.Vector2(torsoW * 0.92, 0.2),
+        new THREE.Vector2(shoulderW * 0.94, 0.4),
+        new THREE.Vector2(shoulderW * 0.98, 0.51),
+        new THREE.Vector2(shoulderW * 0.72, 0.56),
+        new THREE.Vector2(0.0, 0.56),
+      ];
+  const waist = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 18), primaryMat);
+  waist.scale.set(1.04, 1, 0.72);
   waist.castShadow = true;
   spine.add(waist);
 
@@ -155,42 +184,49 @@ export function buildStylizedFighterRig(config: FighterConfig): FighterRigHandle
   chest.position.set(0, 0.23, 0);
   spine.add(chest);
 
-  const chestMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(shoulderW * 0.96, torsoW * 0.95, 0.34, 18),
-    primaryMat
+  // Hoodie kangaroo pocket / tee seam accent
+  const pocket = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.055, 0.12, 6, 10),
+    secondaryMat
   );
-  chestMesh.scale.set(1.02, 1, 0.72);
-  chestMesh.position.y = 0.17;
-  chestMesh.castShadow = true;
-  chest.add(chestMesh);
+  pocket.rotation.z = Math.PI / 2;
+  pocket.scale.set(0.65, 1, 0.45);
+  pocket.position.set(0, -0.09, 0.13);
+  chest.add(pocket);
 
-  // Athletic varsity/engineering jacket lapels & stripes
+  // Rounded collar / hoodie hood rim
   const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.11, 0.032, 10, 18),
+    new THREE.TorusGeometry(0.105, 0.036, 10, 18),
     secondaryMat
   );
   collar.rotation.x = Math.PI / 2;
-  collar.position.set(0, 0.33, 0.01);
+  collar.position.set(0, 0.33, 0.0);
   chest.add(collar);
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.32, 0.02), accentMat);
-  stripe.position.set(0, 0.17, 0.145);
-  chest.add(stripe);
+  // Dual varsity/hoodie drawstrings
+  for (const s of [-0.04, 0.04]) {
+    const string = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.009, 0.12, 4, 6),
+      accentMat
+    );
+    string.position.set(s, 0.23, 0.145);
+    chest.add(string);
+  }
 
   // Campus ID lanyard + badge
   const badge = new THREE.Mesh(
-    new THREE.BoxGeometry(0.072, 0.1, 0.012),
+    new THREE.BoxGeometry(0.068, 0.095, 0.012),
     new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3 })
   );
-  badge.position.set(0.07, 0.15, 0.155);
-  badge.rotation.z = 0.1;
+  badge.position.set(0.068, 0.13, 0.156);
+  badge.rotation.z = 0.08;
   chest.add(badge);
 
-  // Shoulder pads / athletic trim
+  // Rounded deltoid shoulder caps (smooth sculpted silhouette)
   for (const s of [-1, 1]) {
-    const pad = new THREE.Mesh(new THREE.SphereGeometry(armR * 1.45, 14, 12), secondaryMat);
-    pad.position.set(s * shoulderW, 0.29, 0);
-    pad.scale.set(1.15, 0.9, 1);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(armR * 1.48, 12, 10), primaryMat);
+    pad.position.set(s * shoulderW, 0.285, 0);
+    pad.scale.set(1.12, 0.92, 0.98);
     pad.castShadow = true;
     chest.add(pad);
   }
@@ -340,16 +376,23 @@ export function buildStylizedFighterRig(config: FighterConfig): FighterRigHandle
     foot.position.set(0, -0.41, 0.035);
     knee.add(foot);
 
-    const sneaker = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.09, 0.25), shoeMat);
-    sneaker.position.set(0, -0.015, 0.03);
+    const sneaker = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.052, 0.14, 6, 10),
+      shoeMat
+    );
+    sneaker.rotation.x = Math.PI / 2;
+    sneaker.scale.set(1.15, 1, 0.9);
+    sneaker.position.set(0, -0.012, 0.04);
     sneaker.castShadow = true;
     foot.add(sneaker);
 
     const sole = new THREE.Mesh(
-      new THREE.BoxGeometry(0.122, 0.025, 0.265),
+      new THREE.CapsuleGeometry(0.055, 0.145, 4, 10),
       new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.9 })
     );
-    sole.position.set(0, -0.055, 0.03);
+    sole.rotation.x = Math.PI / 2;
+    sole.scale.set(1.18, 1, 0.38);
+    sole.position.set(0, -0.052, 0.04);
     foot.add(sole);
 
     return { hip, knee, foot };

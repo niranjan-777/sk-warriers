@@ -21,11 +21,12 @@ export interface RoomInternal {
   isAiMode: boolean;
   aiDifficulty: AiDifficulty;
   phase: 'lobby' | 'fighting';
-  roundPhase: 'intro' | 'active' | 'ko_slowmo' | 'ko_banner' | 'match_winner';
+  roundPhase: 'intro' | 'active' | 'ko_slowmo' | 'ko_banner' | 'match_winner' | 'match_over';
   roundNumber: number;
   matchNumber: number;
   isFinalRound: boolean;
   matchWinnerSlot: 0 | 1 | null;
+  rematchVotes: [boolean, boolean];
   roundTimer: number;
   phaseTimer: number;
   stageId: StageId;
@@ -151,6 +152,7 @@ export function startNewRound(room: RoomInternal, incrementRound: boolean, newMa
   const isFinal = p0.roundWins === 1 && p1.roundWins === 1;
   room.isFinalRound = isFinal;
   room.matchWinnerSlot = null;
+  room.rematchVotes = [false, false];
 
   const prevWinner = room.winnerSlot;
   room.phase = 'fighting';
@@ -238,7 +240,7 @@ function triggerKO(room: RoomInternal, loserSlot: 0 | 1, shortCircuit: boolean) 
 
   room.winnerSlot = winnerSlot;
   room.roundPhase = 'ko_slowmo';
-  room.phaseTimer = wonMatch ? 1.85 : 1.55;
+  room.phaseTimer = wonMatch ? 0.9 : 1.35;
   room.timeScale = 0.28;
   room.blackout = shortCircuit ? 0.92 : 0.35;
   room.bannerText = shortCircuit ? cfg.shortCircuitBannerText : cfg.koBannerText;
@@ -321,7 +323,8 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
       if (room.matchWinnerSlot !== null) {
         const mw = room.players[room.matchWinnerSlot];
         room.roundPhase = 'match_winner';
-        room.phaseTimer = 2.6;
+        // Punchy 2.0-second Winner Celebration before showing Play Next Best of 3 / Exit Room!
+        room.phaseTimer = 2.0;
         room.bannerText = `${mw?.nickname || 'CHAMPION'} WINS!`;
         room.bannerSubtext = `${cfg.winnerBannerText} • SETS: ${p0.setsWon} — ${p1.setsWon}`;
       } else {
@@ -332,17 +335,23 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
   } else if (room.roundPhase === 'ko_banner') {
     room.phaseTimer -= rawDt;
     if (room.phaseTimer <= 0) {
-      // Seamless Best-of-3 progression to next round
       startNewRound(room, true, false);
       return;
     }
   } else if (room.roundPhase === 'match_winner') {
     room.phaseTimer -= rawDt;
     if (room.phaseTimer <= 0) {
-      // Seamless endless loop: reset round dots & auto-start next Best-of-3 match!
-      startNewRound(room, false, true);
+      // STOP auto-restarting! Pause cleanly and let players pick Play Next Best of 3 or Exit Room.
+      room.roundPhase = 'match_over';
+      room.phaseTimer = 0;
+      room.timeScale = 1.0;
+      room.blackout = 0;
+      room.rematchVotes = [false, room.isAiMode];
       return;
     }
+  } else if (room.roundPhase === 'match_over') {
+    // Stay cleanly paused on winner/loser poses awaiting user choice
+    return;
   }
 
   const dt = rawDt * room.timeScale;
@@ -679,6 +688,7 @@ export function serializeRoom(room: RoomInternal, flushEvents = false): RoomStat
     matchNumber: room.matchNumber,
     isFinalRound: room.isFinalRound,
     matchWinnerSlot: room.matchWinnerSlot,
+    rematchVotes: room.rematchVotes,
     roundTimer: Math.ceil(room.roundTimer),
     phaseTimer: room.phaseTimer,
     stageId: room.stageId,

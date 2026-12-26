@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CombatEvent, FighterConfig, GameConfig, RoomStateSnapshot, StageId } from '../types';
 import { QualityPreset } from '../utils/quality';
@@ -8,6 +8,17 @@ import { SpectatorCrowd } from './crowd';
 import { Fighter3D } from './Fighter3D';
 import { FightCamera } from './FightCamera';
 import { ActiveBurst, ElectricalVfxLayer } from './vfx';
+
+/** Updates renderer pixelRatio & shadows dynamically WITHOUT destroying the WebGL context or models! */
+const QualityApplier: React.FC<{ quality: QualityPreset }> = ({ quality }) => {
+  const { gl } = useThree();
+  useEffect(() => {
+    const targetDpr = Math.min(window.devicePixelRatio || 1, quality.dpr[1]);
+    gl.setPixelRatio(targetDpr);
+    gl.shadowMap.enabled = quality.shadows;
+  }, [gl, quality.dpr, quality.shadows]);
+  return null;
+};
 
 /** Monitors live frame times and auto-downgrades quality if FPS drops below 38 for ~2.5s */
 const FpsAutoScaler: React.FC<{ active: boolean; onDowngrade?: () => void }> = ({
@@ -190,12 +201,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
   return (
     <Canvas
-      key={`canvas-${quality.level}`}
       shadows={quality.shadows}
       dpr={quality.dpr}
       camera={{ position: [0, 2.35, 9.5], fov: 42, near: 0.1, far: 80 }}
       gl={{
-        antialias: quality.antialias,
+        antialias: quality.level !== 'low',
         powerPreference: quality.level === 'low' ? 'default' : 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.08,
@@ -208,6 +218,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       }}
       className="h-full w-full"
     >
+      <QualityApplier quality={quality} />
       <ArenaEnvironment
         stageId={stageId}
         collegeName={config.collegeName}
@@ -233,10 +244,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         lobbyShowcase={lobbyShowcase}
       />
 
-      {/* Fighter 1 (slot-keyed so rigs are strictly isolated) */}
+      {/* Fighter 1 (slot-keyed permanently — never remounts when quality changes!) */}
       {f0 && (lobbyShowcase || p0) && (
         <Fighter3D
-          key={`slot0-${f0.id}-${quality.loadCustomModels ? 'c' : 'b'}`}
+          key={`slot0-${f0.id}`}
           config={f0}
           runtime={p0}
           roomStateRef={roomStateRef}
@@ -245,14 +256,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           facingOverride={1}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 0}
-          allowCustomModel={quality.loadCustomModels}
+          allowCustomModel={true}
         />
       )}
 
-      {/* Fighter 2 (slot-keyed so rigs are strictly isolated) */}
+      {/* Fighter 2 (slot-keyed permanently — never remounts when quality changes!) */}
       {f1 && (lobbyShowcase || p1) && (
         <Fighter3D
-          key={`slot1-${f1.id}-${quality.loadCustomModels ? 'c' : 'b'}`}
+          key={`slot1-${f1.id}`}
           config={f1}
           runtime={p1}
           roomStateRef={roomStateRef}
@@ -261,7 +272,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           facingOverride={-1}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 1}
-          allowCustomModel={quality.loadCustomModels}
+          allowCustomModel={true}
         />
       )}
 

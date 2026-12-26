@@ -27,6 +27,7 @@ interface FightHUDProps {
   onToggleMute: () => void;
   onSwitchFighter: () => void;
   onExitRoom: () => void;
+  onRematch: () => void;
   onSendEmote: (text: string) => void;
   emoteWheelOpen: boolean;
   onToggleEmoteWheel: () => void;
@@ -43,6 +44,7 @@ export const FightHUD: React.FC<FightHUDProps> = ({
   onToggleMute,
   onSwitchFighter,
   onExitRoom,
+  onRematch,
   onSendEmote,
   emoteWheelOpen,
   onToggleEmoteWheel,
@@ -281,34 +283,72 @@ export const FightHUD: React.FC<FightHUDProps> = ({
         ))}
       </div>
 
-      {/* Dramatic Round / KO Banner */}
-      {roomState.bannerText && (
+      {/* Dramatic Round / KO / 2s Celebration Banner */}
+      {roomState.bannerText && roomState.roundPhase !== 'match_over' && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <div
-            className={`animate-banner-slam rounded-2xl border-2 px-8 py-3 text-center shadow-[0_0_60px_rgba(0,0,0,0.85)] backdrop-blur-sm ${
+            className={`animate-banner-slam rounded-2xl border-2 px-6 py-2.5 text-center shadow-[0_0_60px_rgba(0,0,0,0.85)] backdrop-blur-sm sm:px-8 sm:py-3 ${
               isKO
                 ? 'border-yellow-300 bg-gradient-to-r from-red-700/90 via-amber-600/90 to-red-700/90'
                 : 'border-cyan-300 bg-slate-950/85'
             }`}
           >
-            <div className="font-display text-4xl font-bold uppercase tracking-widest text-white drop-shadow-[0_0_24px_rgba(250,204,21,0.8)] sm:text-6xl">
+            <div className="font-display text-3xl font-bold uppercase tracking-widest text-white drop-shadow-[0_0_24px_rgba(250,204,21,0.8)] sm:text-6xl">
               {roomState.bannerText}
             </div>
             {roomState.bannerSubtext && (
-              <div className="mt-1 font-hud text-sm font-bold uppercase tracking-[0.2em] text-yellow-200 sm:text-lg">
+              <div className="mt-1 font-hud text-xs font-bold uppercase tracking-[0.2em] text-yellow-200 sm:text-lg">
                 {roomState.bannerSubtext}
               </div>
             )}
             {roomState.roundPhase === 'ko_banner' && (
-              <div className="mt-1 text-[11px] font-semibold uppercase tracking-widest text-white/90">
+              <div className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-white/90 sm:text-[11px]">
                 Auto-starting Round {roomState.roundNumber + 1}...
               </div>
             )}
-            {roomState.roundPhase === 'match_winner' && (
-              <div className="mt-1 text-[11px] font-semibold uppercase tracking-widest text-cyan-200">
-                Next Best-of-3 Match starting automatically...
+          </div>
+        </div>
+      )}
+
+      {/* Best-of-3 Post-Match Choice Overlay (appears cleanly after 2s celebration!) */}
+      {roomState.roundPhase === 'match_over' && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm">
+          <div className="animate-banner-slam flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border-2 border-amber-300 bg-slate-950/92 p-5 text-center shadow-[0_0_60px_rgba(250,204,21,0.3)]">
+            <div className="rounded-full border border-amber-400/50 bg-amber-400/15 px-3 py-0.5 font-hud text-[10px] font-bold uppercase tracking-[0.2em] text-amber-300">
+              Best of 3 Complete
+            </div>
+            <div className="font-display text-3xl font-bold uppercase tracking-wider text-white sm:text-4xl">
+              {roomState.matchWinnerSlot !== null
+                ? `${roomState.players[roomState.matchWinnerSlot]?.nickname || 'WINNER'} WINS!`
+                : 'MATCH OVER!'}
+            </div>
+            <div className="font-hud text-sm font-bold text-cyan-200">
+              SETS: {p0?.nickname || 'P1'} {p0?.setsWon ?? 0} — {p1?.setsWon ?? 0} {p1?.nickname || 'P2'}
+            </div>
+
+            {roomState.rematchVotes?.[mySlot] && !roomState.isAiMode ? (
+              <div className="w-full rounded-xl border border-cyan-400/40 bg-cyan-500/15 py-2.5 font-hud text-xs font-bold uppercase tracking-wider text-cyan-200">
+                Waiting for opponent...
               </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onRematch}
+                className="volt-ready-glow flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 py-3 font-display text-lg font-bold uppercase tracking-wider text-slate-950 transition hover:brightness-110 active:scale-[0.98]"
+              >
+                <Zap className="h-5 w-5" />
+                Play Next Best of 3
+              </button>
             )}
+
+            <button
+              type="button"
+              onClick={onExitRoom}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-red-500/45 bg-red-500/15 py-2.5 font-hud text-xs font-bold uppercase tracking-wider text-red-200 transition hover:bg-red-500/30 active:scale-[0.98]"
+            >
+              <LogOut className="h-4 w-4" />
+              Exit Room
+            </button>
           </div>
         </div>
       )}

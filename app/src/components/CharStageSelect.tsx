@@ -110,6 +110,10 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
   useEffect(() => {
     if (activeFighter) {
       onSpotlightChange?.(activeFighter.id, activeFighter.introAnimId || 'aura_walk');
+      setIntroPlaying(true);
+      if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
+      const dur = Math.max(2, Math.min(10, activeFighter.introSongDurationSec ?? 5));
+      introTimerRef.current = window.setTimeout(() => setIntroPlaying(false), dur * 1000);
     }
     return () => {
       audioEngine.stopIntroSong();
@@ -159,7 +163,7 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between bg-gradient-to-r from-transparent via-[#050b14]/25 to-[#050b14]/92 p-2.5 sm:p-4"
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between bg-gradient-to-r from-transparent via-[#050b14]/25 to-[#050b14]/92 px-2.5 pb-9 pt-2.5 sm:px-4 sm:pb-10 sm:pt-3"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0]?.clientX ?? null;
       }}
@@ -329,14 +333,14 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
               ))}
             </div>
 
-            {/* Dance / Aura Walk Live Preview Pills */}
-            <div className="flex gap-1 overflow-x-auto pb-0.5">
-              {INTRO_ANIM_PRESETS.slice(0, 5).map((p) => (
+            {/* All 7 Dance / Aura Walk Live Preview Pills (clean wrap, zero scrollbar clip) */}
+            <div className="flex flex-wrap gap-1">
+              {INTRO_ANIM_PRESETS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => triggerShowcase(activeFighter, p.id)}
-                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase transition ${
+                  className={`rounded-md px-1.5 py-0.5 text-[8.5px] font-bold uppercase transition ${
                     activeAnim === p.id
                       ? 'bg-cyan-400 text-slate-950'
                       : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-400'

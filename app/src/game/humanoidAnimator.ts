@@ -202,6 +202,9 @@ export function updateHumanoidAnimation(
 
   const lBaseDrop = Math.max(0.15, 1.32 - map.leftArmRestDrop);
   const rBaseDrop = Math.max(0.15, 1.32 - map.rightArmRestDrop);
+  // Upward sky-cheer angles around Z (works for both T-pose and A-pose skeletons!)
+  const lRaiseZ = Math.min(1.85, 0.78 + map.leftArmRestDrop);
+  const rRaiseZ = -Math.min(1.85, 0.78 + map.rightArmRestDrop);
 
   let rootYOffset = 0;
   let rootRx = 0;
@@ -394,18 +397,23 @@ export function updateHumanoidAnimation(
     rUpX = -0.15;
     rKneeX = 0.4;
   } else if (state === 'victory') {
+    // True sky-high fist-pump cheer (fixes T-pose sideways arms!)
     const p = Math.sin(t * 7.5);
-    rootYOffset = Math.abs(p) * 0.06;
+    rootYOffset = Math.abs(p) * 0.085;
     hipsRy = Math.sin(t * 3.2) * 0.2;
-    spineRx = -0.08;
-    spineRy = 0.14;
-    headRx = -0.15;
-    rArmX = -2.55 + p * 0.18;
-    rArmZ = rBaseDrop * 0.12;
-    rForeX = -0.28;
-    lArmX = -2.1 - p * 0.2;
-    lArmZ = -lBaseDrop * 0.2;
-    lForeX = -0.45;
+    spineRx = -0.1;
+    spineRy = Math.sin(t * 3.2) * 0.14;
+    headRx = -0.18;
+    rArmX = -0.25;
+    rArmZ = rRaiseZ + p * 0.18;
+    rForeX = -0.35;
+    lArmX = -0.25;
+    lArmZ = lRaiseZ - p * 0.18;
+    lForeX = -0.35;
+    lUpX = -0.14;
+    lKneeX = 0.22 + Math.abs(p) * 0.14;
+    rUpX = 0.14;
+    rKneeX = 0.22 + Math.abs(p) * 0.14;
   } else if (state === 'aura_walk') {
     // Slow swagger hero walk with shoulder roll & power fists
     const w = Math.sin(t * 6.5);
@@ -456,12 +464,12 @@ export function updateHumanoidAnimation(
     rootYOffset = charge ? -0.14 + shake : 0.06;
     spineRx = charge ? 0.32 : -0.28;
     headRx = charge ? 0.2 : -0.4;
-    lArmX = charge ? -1.1 : -2.25;
-    lArmZ = -lBaseDrop + (charge ? 0.35 : 0.85);
-    lForeX = charge ? -1.35 : -0.35;
-    rArmX = charge ? -1.1 : -2.25;
-    rArmZ = rBaseDrop - (charge ? 0.35 : 0.85);
-    rForeX = charge ? -1.35 : -0.35;
+    lArmX = charge ? -1.1 : -0.35;
+    lArmZ = charge ? -lBaseDrop + 0.35 : lRaiseZ * 0.92;
+    lForeX = charge ? -1.35 : -0.32;
+    rArmX = charge ? -1.1 : -0.35;
+    rArmZ = charge ? rBaseDrop - 0.35 : rRaiseZ * 0.92;
+    rForeX = charge ? -1.35 : -0.32;
     lUpX = charge ? -0.58 : -0.12;
     lKneeX = charge ? 0.82 : 0.16;
     rUpX = charge ? -0.58 : 0.12;
@@ -525,9 +533,9 @@ export function updateHumanoidAnimation(
     spineRx = -0.06;
     headRy = -p * 0.25;
     headRx = -0.08 + Math.sin(t * 4.8) * 0.08;
-    rArmX = -2.25 + p * 0.12;
-    rArmZ = rBaseDrop * 0.25;
-    rForeX = -0.45;
+    rArmX = -0.28;
+    rArmZ = rRaiseZ * 0.85;
+    rForeX = -0.4;
     lArmX = -0.35;
     lArmZ = -lBaseDrop + 0.32;
     lForeX = -1.2;

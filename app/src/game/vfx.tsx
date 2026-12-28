@@ -432,12 +432,12 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       {/* Realistic bright white-gold punch impact hit-flare + crossed light streaks (pooled geometries) */}
       <mesh
         geometry={SHARED_GEO.sphere}
-        scale={(0.45 + progress * (burst.isKO ? 2.8 : burst.heavy ? 1.85 : 1.05)) * 0.32}
+        scale={(0.36 + progress * (burst.isKO ? 2.2 : burst.heavy ? 1.35 : 0.8)) * 0.22}
       >
         <meshBasicMaterial
           color="#fffbeb"
           transparent
-          opacity={fade * 0.95}
+          opacity={fade * 0.68}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
@@ -445,13 +445,13 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       <mesh
         geometry={SHARED_GEO.plane}
         rotation={[0, 0, Math.PI * 0.22 + progress * 0.6]}
-        scale={[1.8 + progress * (burst.heavy ? 3.2 : 1.8), 0.14 * fade + 0.04, 0.1]}
+        scale={[1.5 + progress * (burst.heavy ? 2.4 : 1.3), 0.08 * fade + 0.025, 0.1]}
       >
         <meshBasicMaterial
           color="#fef08a"
           side={THREE.DoubleSide}
           transparent
-          opacity={fade}
+          opacity={fade * 0.82}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />
@@ -459,13 +459,13 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       <mesh
         geometry={SHARED_GEO.plane}
         rotation={[0, 0, -Math.PI * 0.28 - progress * 0.4]}
-        scale={[1.5 + progress * (burst.heavy ? 2.6 : 1.5), 0.11 * fade + 0.03, 0.1]}
+        scale={[1.35 + progress * (burst.heavy ? 2.1 : 1.2), 0.07 * fade + 0.02, 0.1]}
       >
         <meshBasicMaterial
           color="#ffffff"
           side={THREE.DoubleSide}
           transparent
-          opacity={fade * 0.9}
+          opacity={fade * 0.78}
           blending={THREE.AdditiveBlending}
           depthWrite={false}
         />

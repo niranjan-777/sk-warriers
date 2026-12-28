@@ -28,12 +28,14 @@ interface CrowdMember {
   fallbackRig?: FighterRigHandles;
 }
 
+// Positioned cleanly in front of the corridor colonnade plinths (plinth ends at z = -2.33)
+// and centered inside the wide open arch bays (between pillars at x = ±3.2, ±6.4, 0).
 const SIDELINE_SLOTS = [
-  { x: -5.4, z: -2.15 },
-  { x: -2.85, z: -2.45 },
-  { x: 0.0, z: -2.75 },
-  { x: 2.85, z: -2.45 },
-  { x: 5.4, z: -2.15 },
+  { x: -4.8, z: -1.72 },
+  { x: -1.65, z: -1.78 },
+  { x: 0.0, z: -1.68 },
+  { x: 1.65, z: -1.78 },
+  { x: 4.8, z: -1.72 },
 ];
 
 /**

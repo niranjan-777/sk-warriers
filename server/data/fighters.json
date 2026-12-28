@@ -44,6 +44,8 @@
       }
     },
     "specialEffectId": "lightning_storm",
+    "introAnimId": "aura_walk",
+    "introSongDurationSec": 5,
     "audioFx": {
       "bassBoostDb": 10,
       "pitchRate": 1,
@@ -98,6 +100,8 @@
       }
     },
     "specialEffectId": "ground_quake",
+    "introAnimId": "thunder_drop",
+    "introSongDurationSec": 5,
     "audioFx": {
       "bassBoostDb": 10,
       "pitchRate": 1,
@@ -152,6 +156,8 @@
       }
     },
     "specialEffectId": "plasma_vortex",
+    "introAnimId": "mass_step_dance",
+    "introSongDurationSec": 5,
     "audioFx": {
       "bassBoostDb": 10,
       "pitchRate": 1,
@@ -206,6 +212,8 @@
       }
     },
     "specialEffectId": "emp_dome",
+    "introAnimId": "dappu_groove",
+    "introSongDurationSec": 5,
     "audioFx": {
       "bassBoostDb": 10,
       "pitchRate": 1,

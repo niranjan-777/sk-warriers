@@ -19,6 +19,8 @@ interface ArenaProps {
   collegeName: string;
   blackout: number;
   heavyPulse: number;
+  shadowMapSize?: number;
+  dustCount?: number;
 }
 
 const CeilingFan: React.FC<{ position: [number, number, number]; speed: number }> = ({
@@ -54,10 +56,11 @@ const CeilingFan: React.FC<{ position: [number, number, number]; speed: number }
   );
 };
 
-const AcademicCorridorArena: React.FC<{ collegeName: string; blackout: number }> = ({
-  collegeName,
-  blackout,
-}) => {
+const AcademicCorridorArena: React.FC<{
+  collegeName: string;
+  blackout: number;
+  shadowMapSize: number;
+}> = ({ collegeName, blackout, shadowMapSize }) => {
   const brickTex = useMemo(() => getRedBrickTexture(6, 2.5), []);
   const floorTex = useMemo(() => getTerrazzoFloorTexture(14, 5), []);
   const noticeTex = useMemo(() => getNoticeBoardTexture(collegeName), [collegeName]);
@@ -79,7 +82,7 @@ const AcademicCorridorArena: React.FC<{ collegeName: string; blackout: number }>
         intensity={2.15 * lightScale}
         color="#fff6e0"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[shadowMapSize, shadowMapSize]}
         shadow-camera-left={-12}
         shadow-camera-right={12}
         shadow-camera-top={8}
@@ -188,10 +191,11 @@ const AcademicCorridorArena: React.FC<{ collegeName: string; blackout: number }>
   );
 };
 
-const EeePowerLabArena: React.FC<{ blackout: number; heavyPulse: number }> = ({
-  blackout,
-  heavyPulse,
-}) => {
+const EeePowerLabArena: React.FC<{
+  blackout: number;
+  heavyPulse: number;
+  shadowMapSize: number;
+}> = ({ blackout, heavyPulse, shadowMapSize }) => {
   const floorTex = useMemo(() => getLabFloorTexture(10, 5), []);
   const dangerTex = useMemo(() => getDanger440VTexture(), []);
   const copperTex = useMemo(() => getCopperCoilTexture(), []);
@@ -223,7 +227,7 @@ const EeePowerLabArena: React.FC<{ blackout: number; heavyPulse: number }> = ({
         intensity={1.7 * lightScale}
         color="#f8fafc"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[shadowMapSize, shadowMapSize]}
       />
       {/* Warm industrial sodium overhead lights */}
       {[-5, 0, 5].map((x) => (
@@ -404,13 +408,17 @@ const NeemTree: React.FC<{ position: [number, number, number]; scale?: number; p
   );
 };
 
-const CampusGroundArena: React.FC<{ blackout: number }> = ({ blackout }) => {
+const CampusGroundArena: React.FC<{
+  blackout: number;
+  shadowMapSize: number;
+  dustCount: number;
+}> = ({ blackout, shadowMapSize, dustCount }) => {
   const groundTex = useMemo(() => getCampusGroundTexture(16, 10), []);
   const brickTex = useMemo(() => getRedBrickTexture(10, 2), []);
   const dustRef = useRef<THREE.Points>(null);
 
   const dustGeo = useMemo(() => {
-    const count = 220;
+    const count = Math.max(20, Math.min(220, dustCount));
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       positions[i * 3] = (Math.random() - 0.5) * 22;
@@ -420,7 +428,13 @@ const CampusGroundArena: React.FC<{ blackout: number }> = ({ blackout }) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     return g;
-  }, []);
+  }, [dustCount]);
+
+  React.useEffect(() => {
+    return () => {
+      dustGeo.dispose();
+    };
+  }, [dustGeo]);
 
   useFrame(({ clock }) => {
     if (dustRef.current) {
@@ -444,7 +458,7 @@ const CampusGroundArena: React.FC<{ blackout: number }> = ({ blackout }) => {
         intensity={2.4 * lightScale}
         color="#ffcb8a"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[shadowMapSize, shadowMapSize]}
         shadow-camera-left={-12}
         shadow-camera-right={12}
         shadow-camera-top={8}
@@ -508,12 +522,32 @@ export const ArenaEnvironment: React.FC<ArenaProps> = ({
   collegeName,
   blackout,
   heavyPulse,
+  shadowMapSize = 512,
+  dustCount = 100,
 }) => {
   if (stageId === 'eee_power_lab') {
-    return <EeePowerLabArena blackout={blackout} heavyPulse={heavyPulse} />;
+    return (
+      <EeePowerLabArena
+        blackout={blackout}
+        heavyPulse={heavyPulse}
+        shadowMapSize={shadowMapSize}
+      />
+    );
   }
   if (stageId === 'campus_ground') {
-    return <CampusGroundArena blackout={blackout} />;
+    return (
+      <CampusGroundArena
+        blackout={blackout}
+        shadowMapSize={shadowMapSize}
+        dustCount={dustCount}
+      />
+    );
   }
-  return <AcademicCorridorArena collegeName={collegeName} blackout={blackout} />;
+  return (
+    <AcademicCorridorArena
+      collegeName={collegeName}
+      blackout={blackout}
+      shadowMapSize={shadowMapSize}
+    />
+  );
 };

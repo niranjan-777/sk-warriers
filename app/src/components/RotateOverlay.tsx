@@ -29,9 +29,12 @@ export const RotateOverlay: React.FC = () => {
     window.addEventListener('orientationchange', check);
     document.addEventListener('fullscreenchange', check);
 
-    // Auto-attempt fullscreen on first touch gesture in landscape on mobile
+    // Auto-attempt fullscreen ONCE on first touch gesture in landscape (never nag every punch!)
+    let attemptedAutoFs = false;
     const onFirstTap = () => {
+      if (attemptedAutoFs) return;
       if (isMobileDevice() && window.innerWidth > window.innerHeight && !document.fullscreenElement) {
+        attemptedAutoFs = true;
         enterTrueFullscreenLandscape().finally(check);
       }
     };

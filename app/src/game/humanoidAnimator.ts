@@ -397,7 +397,7 @@ export function updateHumanoidAnimation(
     rUpX = -0.15;
     rKneeX = 0.4;
   } else if (state === 'victory') {
-    // True sky-high fist-pump cheer (fixes T-pose sideways arms!)
+    // True sky-high fist-pump cheer with real Y-axis elbow bends for T-pose/A-pose FBX rigs!
     const p = Math.sin(t * 7.5);
     rootYOffset = Math.abs(p) * 0.085;
     hipsRy = Math.sin(t * 3.2) * 0.2;
@@ -405,11 +405,13 @@ export function updateHumanoidAnimation(
     spineRy = Math.sin(t * 3.2) * 0.14;
     headRx = -0.18;
     rArmX = -0.25;
-    rArmZ = rRaiseZ + p * 0.18;
-    rForeX = -0.35;
+    rArmZ = rRaiseZ + p * 0.16;
+    rForeX = -0.22;
+    rForeY = 0.65;
     lArmX = -0.25;
-    lArmZ = lRaiseZ - p * 0.18;
-    lForeX = -0.35;
+    lArmZ = lRaiseZ - p * 0.16;
+    lForeX = -0.22;
+    lForeY = -0.65;
     lUpX = -0.14;
     lKneeX = 0.22 + Math.abs(p) * 0.14;
     rUpX = 0.14;
@@ -435,7 +437,7 @@ export function updateHumanoidAnimation(
     rArmZ = rBaseDrop - 0.28;
     rForeX = -0.55;
   } else if (state === 'mass_step_dance') {
-    // Energetic Tollywood mass hook step!
+    // Energetic Tollywood mass hook step with bent Y-axis elbows (no sideways T-pose!)
     const beat = t * 9.8;
     const bounce = Math.abs(Math.sin(beat));
     const side = Math.sin(beat * 0.5);
@@ -446,12 +448,14 @@ export function updateHumanoidAnimation(
     spineRy = -side * 0.38;
     headRx = Math.sin(beat) * 0.14;
     headRy = side * 0.2;
-    lArmX = -1.25 - side * 0.85;
-    lArmZ = -lBaseDrop + 0.48;
-    lForeX = -0.95 + Math.cos(beat) * 0.55;
-    rArmX = -1.25 + side * 0.85;
-    rArmZ = rBaseDrop - 0.48;
-    rForeX = -0.95 - Math.cos(beat) * 0.55;
+    lArmX = -0.35;
+    lArmZ = side > 0 ? lRaiseZ * 0.72 : -lBaseDrop + 0.3;
+    lForeX = -0.15;
+    lForeY = -1.15 - Math.cos(beat) * 0.25;
+    rArmX = -0.35;
+    rArmZ = side < 0 ? rRaiseZ * 0.72 : rBaseDrop - 0.3;
+    rForeX = -0.15;
+    rForeY = 1.15 + Math.cos(beat) * 0.25;
     lUpX = -0.35 - Math.max(0, side) * 0.48;
     lKneeX = 0.48 + bounce * 0.35;
     rUpX = -0.35 - Math.max(0, -side) * 0.48;
@@ -508,7 +512,7 @@ export function updateHumanoidAnimation(
     rUpX = 0.24;
     rKneeX = 0.36;
   } else if (state === 'dappu_groove') {
-    // Telugu dappu beat shoulder pop + clapping hype!
+    // Telugu dappu beat shoulder pop + bent clapping elbows (NO T-pose!)
     const beat = t * 11.2;
     const pop = Math.sin(beat);
     rootYOffset = Math.abs(pop) * 0.075;
@@ -516,12 +520,14 @@ export function updateHumanoidAnimation(
     spineRy = pop * 0.32;
     spineRx = 0.14;
     headRx = pop * 0.18;
-    lArmX = -1.1 + pop * 0.3;
-    lArmZ = -lBaseDrop + 0.52;
-    lForeX = -1.1 - Math.abs(pop) * 0.35;
-    rArmX = -1.1 - pop * 0.3;
-    rArmZ = rBaseDrop - 0.52;
-    rForeX = -1.1 - Math.abs(pop) * 0.35;
+    lArmX = -0.3;
+    lArmZ = -lBaseDrop + 0.22 + Math.max(0, pop) * 0.45;
+    lForeX = -0.2;
+    lForeY = -1.35 - Math.abs(pop) * 0.2;
+    rArmX = -0.3;
+    rArmZ = rBaseDrop - 0.22 - Math.max(0, -pop) * 0.45;
+    rForeX = -0.2;
+    rForeY = 1.35 + Math.abs(pop) * 0.2;
     lUpX = -0.24;
     lKneeX = 0.36 + Math.abs(pop) * 0.24;
     rUpX = 0.24;
@@ -537,8 +543,10 @@ export function updateHumanoidAnimation(
     rArmZ = rRaiseZ * 0.85;
     rForeX = -0.4;
     lArmX = -0.35;
-    lArmZ = -lBaseDrop + 0.32;
-    lForeX = -1.2;
+    lArmZ = -lBaseDrop + 0.12;
+    lForeX = -0.2;
+    lForeY = -0.85;
+    rForeY = 0.6;
   }
 
   sceneRoot.rotation.x = THREE.MathUtils.lerp(sceneRoot.rotation.x, rootRx, alpha);
@@ -551,9 +559,9 @@ export function updateHumanoidAnimation(
   rotateChar(map.neck, headRx * 0.4, headRy * 0.4, 0, alpha);
   rotateChar(map.head, headRx * 0.6, headRy * 0.6, 0, alpha);
 
-  rotateChar(map.leftArm, lArmX, 0, lArmZ, alpha);
+  rotateChar(map.leftArm, lArmX, state === 'dappu_groove' || state === 'mass_step_dance' ? -0.45 : 0, lArmZ, alpha);
   rotateChar(map.leftForeArm, lForeX, lForeY, 0, alpha);
-  rotateChar(map.rightArm, rArmX, 0, rArmZ, alpha);
+  rotateChar(map.rightArm, rArmX, state === 'dappu_groove' || state === 'mass_step_dance' ? 0.45 : 0, rArmZ, alpha);
   rotateChar(map.rightForeArm, rForeX, rForeY, 0, alpha);
 
   rotateChar(map.leftUpLeg, lUpX, 0, 0, alpha);

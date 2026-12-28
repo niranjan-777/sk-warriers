@@ -146,6 +146,20 @@ export class LocalAiEngine {
   public updateCatalog(config: GameConfig, fighters: FighterConfig[]) {
     this.config = config;
     this.fighters = fighters;
+    if (fighters.length > 0) {
+      for (const slot of [0, 1] as const) {
+        const p = this.snapshot.players[slot];
+        if (!p) continue;
+        if (!fighters.some((f) => f.id === p.fighterId)) {
+          const otherId = this.snapshot.players[1 - slot]?.fighterId;
+          p.fighterId = (fighters.find((f) => f.id !== otherId) || fighters[0]).id;
+        }
+      }
+    }
+  }
+
+  public clearInputs() {
+    this.inputs[0] = emptyInput();
   }
 
   private getFW(id: string): { fighter: FighterConfig; weapon: WeaponConfig } {
@@ -208,12 +222,26 @@ export class LocalAiEngine {
 
   public switchFighter() {
     this.snapshot.phase = 'lobby';
+    this.snapshot.roundPhase = 'intro';
+    this.snapshot.roundNumber = 1;
+    this.snapshot.isFinalRound = false;
+    this.snapshot.matchWinnerSlot = null;
+    this.snapshot.winnerSlot = null;
     this.snapshot.timeScale = 1;
     this.snapshot.blackout = 0;
     this.snapshot.bannerText = '';
     this.snapshot.bannerSubtext = '';
-    if (this.snapshot.players[0]) this.snapshot.players[0].ready = false;
-    if (this.snapshot.players[1]) this.snapshot.players[1].ready = true;
+    this.snapshot.rematchVotes = [false, true];
+    this.inputs[0] = emptyInput();
+    this.inputs[1] = emptyInput();
+    if (this.snapshot.players[0]) {
+      this.snapshot.players[0].ready = false;
+      this.snapshot.players[0].roundWins = 0;
+    }
+    if (this.snapshot.players[1]) {
+      this.snapshot.players[1].ready = true;
+      this.snapshot.players[1].roundWins = 0;
+    }
   }
 
   public requestRematch() {
@@ -248,7 +276,7 @@ export class LocalAiEngine {
     const prevWinner = this.snapshot.winnerSlot;
     this.snapshot.phase = 'fighting';
     this.snapshot.roundPhase = 'intro';
-    this.snapshot.phaseTimer = isFinal ? 1.8 : 1.3;
+    this.snapshot.phaseTimer = isFinal ? 1.85 : 1.35;
     this.snapshot.roundTimer = ROUND_TIME_SEC;
     this.snapshot.timeScale = 1;
     this.hitstopTimer = 0;
@@ -344,6 +372,16 @@ export class LocalAiEngine {
       shortCircuit,
       text: this.snapshot.bannerText,
     });
+    if (shortCircuit) {
+      this.emit({
+        type: 'blackout',
+        attackerSlot: wSlot,
+        x: loser.x,
+        y: loser.y + 1.2,
+        color: wCfg.arcColor,
+        specialEffectId: wCfg.specialEffectId || 'blackout_tesla_cage',
+      });
+    }
   }
 
   private stepAi(dt: number) {
@@ -472,7 +510,7 @@ export class LocalAiEngine {
 
     const dt = rawDt * r.timeScale;
     if (r.roundPhase === 'active') {
-      r.roundTimer = Math.max(0, r.roundTimer - rawDt);
+      r.roundTimer = Math.max(0, r.roundTimer - dt);
       if (r.roundTimer <= 0) {
         this.triggerKO(p0.hp >= p1.hp ? 1 : 0, false);
         return;
@@ -531,6 +569,14 @@ export class LocalAiEngine {
             color: fCfg.arcColor,
             specialEffectId: effId,
             text: `${this.config.specialMoveName}!`,
+          });
+          this.emit({
+            type: 'slang',
+            attackerSlot: slot,
+            x: p.x,
+            y: p.y + 2.1,
+            text: pick(this.config.announcerSlang.special, this.config.specialMoveName),
+            color: fCfg.arcColor,
           });
           input.special = false;
         } else if (input.heavy && p.attackCooldown <= 0) {
@@ -692,6 +738,8 @@ export class LocalAiEngine {
           else if (el >= 0.44 && p.specialPhase === 1) { p.specialPhase = 2; tryHit(10, wCfg.range + 0.85, false, true); }
           else if (el >= 0.72 && p.specialPhase === 2) { p.specialPhase = 3; tryHit(18 + wCfg.damageBonus, wCfg.range + 1.15, true, true); }
         }
+        // Prevent double-KO inside the same simulation tick (matches authoritative server)
+        if (r.roundPhase !== 'active') break;
       }
     }
 

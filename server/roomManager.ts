@@ -13,9 +13,102 @@ function generateCode(): string {
   return code;
 }
 
+const RECONNECT_GRACE_MS = 15_000;
+
+interface PendingDisconnect {
+  code: string;
+  slot: 0 | 1;
+  token: string;
+  expiresAt: number;
+  timer: NodeJS.Timeout;
+}
+
 export class RoomManager {
   private rooms = new Map<string, RoomInternal>();
   private socketToRoom = new Map<string, { code: string; slot: 0 | 1 }>();
+  private pendingDisconnects = new Map<string, PendingDisconnect>();
+  private socketToToken = new Map<string, string>();
+  private onGraceExpired: ((room: RoomInternal) => void) | null = null;
+
+  public setOnGraceExpired(cb: (room: RoomInternal) => void) {
+    this.onGraceExpired = cb;
+  }
+
+  public getReconnectToken(socketId: string): string | undefined {
+    return this.socketToToken.get(socketId);
+  }
+
+  public assignReconnectToken(socketId: string, token: string) {
+    this.socketToToken.set(socketId, token);
+  }
+
+  public reconnectPlayer(
+    newSocketId: string,
+    roomCode: string,
+    token: string
+  ): { room?: RoomInternal; slot?: 0 | 1; error?: string } {
+    const pending = this.pendingDisconnects.get(token);
+    if (!pending || pending.code !== roomCode.trim().toUpperCase()) {
+      return { error: 'Reconnect session expired.' };
+    }
+    const room = this.rooms.get(pending.code);
+    if (!room || !room.players[pending.slot]) {
+      this.pendingDisconnects.delete(token);
+      return { error: 'Room no longer exists.' };
+    }
+    clearTimeout(pending.timer);
+    this.pendingDisconnects.delete(token);
+    room.players[pending.slot]!.socketId = newSocketId;
+    room.lastActivityAt = Date.now();
+    this.socketToRoom.set(newSocketId, { code: pending.code, slot: pending.slot });
+    this.socketToToken.set(newSocketId, token);
+    return { room, slot: pending.slot };
+  }
+
+  public handleSocketDisconnect(socketId: string): RoomInternal | undefined {
+    const ref = this.socketToRoom.get(socketId);
+    const token = this.socketToToken.get(socketId);
+    this.socketToToken.delete(socketId);
+    if (!ref) return undefined;
+    const room = this.rooms.get(ref.code);
+    if (!room || room.isAiMode || !token) {
+      return this.leaveRoom(socketId);
+    }
+    // Hold slot for 15s during 4G/Wi-Fi mobile blips before kicking!
+    this.socketToRoom.delete(socketId);
+    room.inputs[ref.slot] = emptyInput();
+    const timer = setTimeout(() => {
+      const p = this.pendingDisconnects.get(token);
+      if (!p) return;
+      this.pendingDisconnects.delete(token);
+      const r = this.rooms.get(p.code);
+      if (!r) return;
+      const updated = this.evictSlot(r, p.slot);
+      if (updated) this.onGraceExpired?.(updated);
+    }, RECONNECT_GRACE_MS);
+    this.pendingDisconnects.set(token, {
+      code: ref.code,
+      slot: ref.slot,
+      token,
+      expiresAt: Date.now() + RECONNECT_GRACE_MS,
+      timer,
+    });
+    return undefined;
+  }
+
+  public reassignDeletedFighter(deletedId: string) {
+    const fighters = store.getFighters();
+    if (fighters.length === 0) return;
+    for (const room of this.rooms.values()) {
+      for (const slot of [0, 1] as const) {
+        const p = room.players[slot];
+        if (!p || p.fighterId !== deletedId) continue;
+        const otherId = room.players[1 - slot]?.fighterId;
+        const replacement = fighters.find((f) => f.id !== otherId) || fighters[0];
+        p.fighterId = replacement.id;
+      }
+    }
+  }
 
   public getAllRooms(): RoomInternal[] {
     return Array.from(this.rooms.values());
@@ -249,8 +342,19 @@ export class RoomManager {
     ref.room.blackout = 0;
     ref.room.bannerText = '';
     ref.room.bannerSubtext = '';
-    if (ref.room.players[0]) ref.room.players[0].ready = false;
-    if (ref.room.players[1]) ref.room.players[1].ready = ref.room.isAiMode;
+    ref.room.roundNumber = 1;
+    ref.room.isFinalRound = false;
+    ref.room.matchWinnerSlot = null;
+    ref.room.winnerSlot = null;
+    ref.room.rematchVotes = [false, ref.room.isAiMode];
+    if (ref.room.players[0]) {
+      ref.room.players[0].ready = false;
+      ref.room.players[0].roundWins = 0;
+    }
+    if (ref.room.players[1]) {
+      ref.room.players[1].ready = ref.room.isAiMode;
+      ref.room.players[1].roundWins = 0;
+    }
     ref.room.lastActivityAt = Date.now();
     return ref.room;
   }
@@ -277,26 +381,23 @@ export class RoomManager {
     return ref.room;
   }
 
-  public leaveRoom(socketId: string): RoomInternal | undefined {
-    const ref = this.socketToRoom.get(socketId);
-    if (!ref) return undefined;
-    this.socketToRoom.delete(socketId);
-    const room = this.rooms.get(ref.code);
-    if (!room) return undefined;
-
-    room.players[ref.slot] = null;
-    room.inputs[ref.slot] = emptyInput();
+  private evictSlot(room: RoomInternal, slot: 0 | 1): RoomInternal | undefined {
+    room.players[slot] = null;
+    room.inputs[slot] = emptyInput();
     room.phase = 'lobby';
     room.roundPhase = 'intro';
+    room.roundNumber = 1;
+    room.matchNumber = 1;
     room.winnerSlot = null;
     room.matchWinnerSlot = null;
     room.isFinalRound = false;
+    room.rematchVotes = [false, false];
     room.roundTimer = 99;
     room.timeScale = 1;
     room.blackout = 0;
     room.bannerText = '';
     room.bannerSubtext = '';
-    const other = room.players[1 - ref.slot];
+    const other = room.players[1 - slot];
     if (other) {
       other.ready = false;
       other.state = 'idle';
@@ -304,20 +405,45 @@ export class RoomManager {
       other.vy = 0;
       other.hp = other.maxHp;
       other.surge = 0;
+      other.roundWins = 0;
+      other.setsWon = 0;
+      other.score = 0;
     }
 
     if (room.isAiMode || (!room.players[0] && !room.players[1])) {
       clearAiMemory(room.code);
-      this.rooms.delete(ref.code);
+      this.rooms.delete(room.code);
       return undefined;
     }
     return room;
   }
 
+  public leaveRoom(socketId: string): RoomInternal | undefined {
+    const token = this.socketToToken.get(socketId);
+    if (token) {
+      const pending = this.pendingDisconnects.get(token);
+      if (pending) {
+        clearTimeout(pending.timer);
+        this.pendingDisconnects.delete(token);
+      }
+      this.socketToToken.delete(socketId);
+    }
+    const ref = this.socketToRoom.get(socketId);
+    if (!ref) return undefined;
+    this.socketToRoom.delete(socketId);
+    const room = this.rooms.get(ref.code);
+    if (!room) return undefined;
+    return this.evictSlot(room, ref.slot);
+  }
+
   public tick(dt: number) {
     const now = Date.now();
     for (const [code, room] of this.rooms.entries()) {
-      if (now - room.lastActivityAt > 1000 * 60 * 60 * 3 && !room.players[0] && !room.players[1]) {
+      const playerCount = (room.players[0] ? 1 : 0) + (room.players[1] ? 1 : 0);
+      const staleEmpty = playerCount === 0 && now - room.lastActivityAt > 1000 * 60 * 10;
+      const staleAbandoned = playerCount <= 1 && now - room.lastActivityAt > 1000 * 60 * 30;
+      const staleAncient = now - room.lastActivityAt > 1000 * 60 * 60 * 4;
+      if (staleEmpty || staleAbandoned || staleAncient) {
         clearAiMemory(code);
         this.rooms.delete(code);
         continue;

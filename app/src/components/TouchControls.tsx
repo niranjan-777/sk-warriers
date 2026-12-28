@@ -37,6 +37,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   };
 
   const bindHold = (key: keyof PlayerInput) => ({
+    onContextMenu: (e: React.MouseEvent<HTMLButtonElement>) => e.preventDefault(),
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();

@@ -44,8 +44,11 @@ function GameShell() {
   const [config, setConfig] = useState<GameConfig | null>(null);
   const [fighters, setFighters] = useState<FighterConfig[]>([]);
   const [connected, setConnected] = useState(false);
-  const [pingMs, setPingMs] = useState(24);
+  const [pingMs, setPingMs] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(0.85);
+  const [sessionNonce, setSessionNonce] = useState(0);
+  const [tabPausedNotice, setTabPausedNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [qualityLevel, setQualityLevel] = useState<QualityLevel>(() => detectDefaultQuality());
   const quality = QUALITY_PRESETS[qualityLevel];
@@ -73,13 +76,30 @@ function GameShell() {
   const localAiRef = useRef<LocalAiEngine | null>(null);
   const lastHudPushRef = useRef(0);
   const lastMatchWinnerRef = useRef<number>(-1);
+  const lastRoundKeyRef = useRef<string>('');
+  const flashTimerRef = useRef<number | null>(null);
+  const reconnectInfoRef = useRef<{ roomCode: string; token: string } | null>(null);
 
   fightersRef.current = fighters;
   mySlotRef.current = mySlot;
 
   const triggerImpactFlash = useCallback((heavy: boolean) => {
+    if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
     setImpactFlash(heavy ? 2 : 1);
-    window.setTimeout(() => setImpactFlash(0), heavy ? 115 : 65);
+    flashTimerRef.current = window.setTimeout(() => {
+      setImpactFlash(0);
+      flashTimerRef.current = null;
+    }, heavy ? 115 : 65);
+  }, []);
+
+  const resetSessionTracking = useCallback(() => {
+    seenAudioEventIds.current.clear();
+    lastMatchWinnerRef.current = -1;
+    lastRoundKeyRef.current = '';
+    setIncomingEvents([]);
+    setPopups([]);
+    inputRef.current = { ...EMPTY_INPUT };
+    setSessionNonce((n) => n + 1);
   }, []);
 
   const cycleQuality = () => {
@@ -117,8 +137,8 @@ function GameShell() {
           new Set(data.fighters.map((f) => f.customModelUrl).filter(Boolean) as string[])
         );
         await Promise.allSettled([
-          ...[...audioUrls, ...sfxUrls, ...introUrls].slice(0, 20).map((u) => audioEngine.preloadClip(u)),
-          ...modelUrls.slice(0, 4).map((u) => loadAndPinModel(u)),
+          ...[...audioUrls, ...sfxUrls, ...introUrls].map((u) => audioEngine.preloadClip(u)),
+          ...modelUrls.map((u) => loadAndPinModel(u)),
         ]);
         setPreloadPct(90);
         setPreloadLabel('Warming 3D arena...');
@@ -222,6 +242,12 @@ function GameShell() {
     (snap: RoomStateSnapshot, forceHud = false) => {
       const prev = roomRef.current;
       roomRef.current = snap;
+      const roundKey = `${snap.roomCode}:${snap.matchNumber}:${snap.roundNumber}:${snap.roundPhase}`;
+      if (snap.roundPhase === 'intro' && lastRoundKeyRef.current !== roundKey) {
+        lastRoundKeyRef.current = roundKey;
+        inputRef.current = { ...EMPTY_INPUT };
+        localAiRef.current?.clearInputs();
+      }
       checkMatchWinnerVoice(snap);
       if (snap.events?.length) {
         handleEvents(snap.events, snap);
@@ -298,7 +324,24 @@ function GameShell() {
   useEffect(() => {
     const socket = getSocket();
 
-    const onConnect = () => setConnected(true);
+    const onConnect = () => {
+      setConnected(true);
+      const rc = reconnectInfoRef.current;
+      if (rc && !localAiRef.current) {
+        socket.emit(
+          'room:reconnect',
+          { roomCode: rc.roomCode, reconnectToken: rc.token },
+          (res: { ok?: boolean; slot?: 0 | 1; state?: RoomStateSnapshot }) => {
+            if (res?.ok && res.state) {
+              setMySlot(res.slot ?? 0);
+              applySnapshot(res.state, true);
+            } else {
+              reconnectInfoRef.current = null;
+            }
+          }
+        );
+      }
+    };
     const onDisconnect = () => setConnected(false);
     const onConfigUpdated = (payload: { config: GameConfig; fighters: FighterConfig[] }) => {
       if (payload?.config) setConfig(payload.config);
@@ -423,13 +466,33 @@ function GameShell() {
       }
     };
 
+    const resetAllInputs = () => {
+      inputRef.current = { ...EMPTY_INPUT };
+      if (localAiRef.current) localAiRef.current.clearInputs();
+      else if (roomRef.current?.phase === 'fighting') sendInput();
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        resetAllInputs();
+        if (!localAiRef.current && roomRef.current?.phase === 'fighting') {
+          setTabPausedNotice(true);
+        }
+      } else {
+        setTabPausedNotice(false);
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', resetAllInputs);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', resetAllInputs);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [updateInputKey]);
+  }, [updateInputKey, sendInput]);
 
   const toggleMute = () => {
     audioEngine.ensureUnlocked();
@@ -438,18 +501,32 @@ function GameShell() {
     audioEngine.setMuted(next);
   };
 
+  const handleVolumeChange = (v: number) => {
+    audioEngine.ensureUnlocked();
+    setVolume(v);
+    audioEngine.setVolume(v);
+    if (v > 0 && muted) {
+      setMuted(false);
+      audioEngine.setMuted(false);
+    }
+  };
+
   const handleCreateRoom = (nickname: string) => {
     setErrorMsg(null);
     localAiRef.current = null;
+    resetSessionTracking();
     audioEngine.ensureUnlocked();
     audioEngine.startBgm();
     getSocket().emit(
       'room:create',
       { nickname, fighterId: fighters[0]?.id },
-      (res: { ok?: boolean; slot?: 0 | 1; state?: RoomStateSnapshot; error?: string }) => {
+      (res: { ok?: boolean; slot?: 0 | 1; roomCode?: string; reconnectToken?: string; state?: RoomStateSnapshot; error?: string }) => {
         if (!res?.ok || !res.state) {
           setErrorMsg(res?.error || 'Could not create room.');
           return;
+        }
+        if (res.roomCode && res.reconnectToken) {
+          reconnectInfoRef.current = { roomCode: res.roomCode, token: res.reconnectToken };
         }
         setMySlot(res.slot ?? 0);
         applySnapshot(res.state, true);
@@ -461,12 +538,13 @@ function GameShell() {
   const handleStartVsComputer = (nickname: string) => {
     if (!config || fighters.length === 0) return;
     setErrorMsg(null);
+    reconnectInfoRef.current = null;
+    resetSessionTracking();
     audioEngine.ensureUnlocked();
     audioEngine.startBgm();
     const ai = new LocalAiEngine(config, fighters, nickname, 'medium');
     localAiRef.current = ai;
     setMySlot(0);
-    lastMatchWinnerRef.current = -1;
     applySnapshot(ai.snapshot, true);
   };
 
@@ -482,15 +560,19 @@ function GameShell() {
   const handleJoinRoom = (roomCode: string, nickname: string) => {
     setErrorMsg(null);
     localAiRef.current = null;
+    resetSessionTracking();
     audioEngine.ensureUnlocked();
     audioEngine.startBgm();
     getSocket().emit(
       'room:join',
       { roomCode, nickname },
-      (res: { ok?: boolean; slot?: 0 | 1; state?: RoomStateSnapshot; error?: string }) => {
+      (res: { ok?: boolean; slot?: 0 | 1; roomCode?: string; reconnectToken?: string; state?: RoomStateSnapshot; error?: string }) => {
         if (!res?.ok || !res.state) {
           setErrorMsg(res?.error || 'Could not join room.');
           return;
+        }
+        if (res.roomCode && res.reconnectToken) {
+          reconnectInfoRef.current = { roomCode: res.roomCode, token: res.reconnectToken };
         }
         setMySlot(res.slot ?? 1);
         applySnapshot(res.state, true);
@@ -555,6 +637,13 @@ function GameShell() {
 
   const handleExitRoom = () => {
     setEmoteWheelOpen(false);
+    setTabPausedNotice(false);
+    reconnectInfoRef.current = null;
+    audioEngine.stopBgm();
+    audioEngine.stopIntroSong();
+    audioEngine.stopActiveVoice();
+    audioEngine.stopSpecialSfx();
+    resetSessionTracking();
     // Cleanly dispose any unused models only AFTER leaving the match
     const keepUrls = fightersRef.current.map((f) => f.customModelUrl).filter(Boolean) as string[];
     clearModelCacheExcept(keepUrls);
@@ -599,6 +688,7 @@ function GameShell() {
           spotlightFighterId={spotlightFighterId}
           spotlightAnim={spotlightAnim}
           stageIdOverride={roomState?.stageId}
+          sessionNonce={sessionNonce}
           incomingEvents={incomingEvents}
           onImpactFlash={triggerImpactFlash}
           onAutoDowngrade={handleAutoDowngrade}
@@ -623,7 +713,7 @@ function GameShell() {
       {config && !roomState && (
         <LobbyScreen
           config={config}
-          pingMs={pingMs}
+          pingMs={pingMs ?? 0}
           connected={connected}
           muted={muted}
           quality={quality}
@@ -643,7 +733,7 @@ function GameShell() {
           fighters={fighters}
           roomState={roomState}
           mySlot={mySlot}
-          pingMs={localAiRef.current ? 0 : pingMs}
+          pingMs={localAiRef.current ? 0 : (pingMs ?? 0)}
           muted={muted}
           onToggleMute={toggleMute}
           onSelectFighter={handleSelectFighter}
@@ -665,8 +755,10 @@ function GameShell() {
           fighters={fighters}
           roomState={roomState}
           mySlot={mySlot}
-          pingMs={localAiRef.current ? 0 : pingMs}
+          pingMs={localAiRef.current ? 0 : (pingMs ?? 0)}
           muted={muted}
+          volume={volume}
+          onVolumeChange={handleVolumeChange}
           popups={popups}
           onToggleMute={toggleMute}
           onSwitchFighter={handleSwitchFighter}
@@ -676,6 +768,12 @@ function GameShell() {
           emoteWheelOpen={emoteWheelOpen}
           onToggleEmoteWheel={() => setEmoteWheelOpen((v) => !v)}
         />
+      )}
+
+      {tabPausedNotice && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-40 -translate-x-1/2 rounded-full border border-amber-400/70 bg-slate-950/92 px-4 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-200 shadow-lg">
+          Online 1v1 stays live while tab is unfocused!
+        </div>
       )}
 
       {/* Hide touch controls cleanly during post-match overlay */}

@@ -32,6 +32,8 @@ export const AdminPreview3D: React.FC<{ fighter: FighterConfig }> = ({ fighter }
     return () => {
       if (songTimerRef.current !== null) window.clearTimeout(songTimerRef.current);
       audioEngine.stopIntroSong();
+      audioEngine.stopSpecialSfx();
+      audioEngine.stopActiveVoice();
     };
   }, []);
 
@@ -76,10 +78,15 @@ export const AdminPreview3D: React.FC<{ fighter: FighterConfig }> = ({ fighter }
     setPose(fighter.introAnimId || 'aura_walk');
     setSongPlaying(true);
     const dur = Math.max(2, Math.min(10, fighter.introSongDurationSec ?? 5));
+    let started = true;
     if (fighter.introSongUrl) {
-      await audioEngine.playIntroSong(fighter.introSongUrl, dur, fighter.audioFx);
+      started = await audioEngine.playIntroSong(fighter.introSongUrl, dur, fighter.audioFx);
     } else {
       await audioEngine.playFighterVoice(fighter, 'select');
+    }
+    if (!started) {
+      setSongPlaying(false);
+      return;
     }
     songTimerRef.current = window.setTimeout(() => {
       setSongPlaying(false);

@@ -110,10 +110,6 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
   useEffect(() => {
     if (activeFighter) {
       onSpotlightChange?.(activeFighter.id, activeFighter.introAnimId || 'aura_walk');
-      setIntroPlaying(true);
-      if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
-      const dur = Math.max(2, Math.min(10, activeFighter.introSongDurationSec ?? 5));
-      introTimerRef.current = window.setTimeout(() => setIntroPlaying(false), dur * 1000);
     }
     return () => {
       audioEngine.stopIntroSong();
@@ -142,15 +138,27 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
 
   const inviteUrl = `${window.location.origin}/?room=${roomState.roomCode}`;
   const copyInvite = async () => {
+    const msg = `⚡ Challenge me on ${config.gameTitle} (${config.collegeName})! Room: ${roomState.roomCode} — ${inviteUrl}`;
     try {
-      await navigator.clipboard.writeText(
-        `⚡ Challenge me on ${config.gameTitle} (${config.collegeName})! Room: ${roomState.roomCode} — ${inviteUrl}`
-      );
+      await navigator.clipboard.writeText(msg);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      setCopied(false);
+      // Fallback for HTTP / older mobile WebViews without navigator.clipboard
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = msg;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        setCopied(true);
+      } catch {
+        setCopied(false);
+      }
     }
+    window.setTimeout(() => setCopied(false), 1800);
   };
   const shareWhatsapp = () => {
     const msg = encodeURIComponent(
@@ -298,6 +306,17 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
           <div className="pointer-events-auto flex w-[52%] max-w-[330px] flex-col gap-2 rounded-2xl border border-cyan-400/35 bg-slate-950/82 p-2.5 shadow-2xl backdrop-blur-xl sm:p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
+                {roomState.isAiMode && (
+                  <span
+                    className={`mb-0.5 inline-block rounded px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider ${
+                      pickTarget === 'cpu'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-cyan-400 text-slate-950'
+                    }`}
+                  >
+                    {pickTarget === 'cpu' ? 'CPU Pick' : 'Your Pick'}
+                  </span>
+                )}
                 <div className="truncate font-display text-xl font-bold uppercase leading-tight text-white sm:text-3xl">
                   {activeFighter.name}
                 </div>

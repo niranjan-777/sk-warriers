@@ -64,6 +64,7 @@ interface ArenaCanvasProps {
   onSceneReady?: () => void;
   onImpactFlash?: (heavy: boolean) => void;
   onAutoDowngrade?: () => void;
+  sessionNonce?: number;
   incomingEvents?: CombatEvent[];
 }
 
@@ -82,6 +83,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   onSceneReady,
   onImpactFlash,
   onAutoDowngrade,
+  sessionNonce = 0,
   incomingEvents = [],
 }) => {
   const shakeRef = useRef(0);
@@ -90,6 +92,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const [bursts, setBursts] = useState<ActiveBurst[]>([]);
   const [dangerPulse, setDangerPulse] = useState(0);
   const seenEvents = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    seenEvents.current.clear();
+    setBursts([]);
+    setDangerPulse(0);
+  }, [sessionNonce]);
 
   useEffect(() => {
     const newBursts: ActiveBurst[] = [];
@@ -237,6 +245,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         collegeName={config.collegeName}
         blackout={blackout}
         heavyPulse={dangerPulse}
+        shadowMapSize={quality.shadowMapSize}
+        dustCount={quality.dustCount}
       />
 
       {/* Cloned real 3D student avatar cheering crowd (ZERO stick figures!) */}

@@ -201,8 +201,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
           const drop = Math.max(-burst.y + 0.35, 5.2 - progress * 7.8 + i * 0.8);
           return (
             <group key={i} position={[ox + (1 - progress) * 1.6, drop, (i - 1) * 0.35]}>
-              <mesh>
-                <sphereGeometry args={[0.42 - i * 0.06, 14, 12]} />
+              <mesh geometry={SHARED_GEO.sphere} scale={0.42 - i * 0.06}>
                 <meshBasicMaterial
                   color={i === 1 ? '#fde047' : '#f97316'}
                   transparent
@@ -210,8 +209,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
                   blending={THREE.AdditiveBlending}
                 />
               </mesh>
-              <mesh position={[0.4, 0.65, 0]} rotation={[0, 0, -0.45]}>
-                <coneGeometry args={[0.28, 1.4, 10]} />
+              <mesh geometry={SHARED_GEO.cone} position={[0.4, 0.65, 0]} rotation={[0, 0, -0.45]}>
                 <meshBasicMaterial
                   color="#ef4444"
                   transparent
@@ -227,8 +225,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
       {eff === 'ground_quake' && (
         <group position={[0, -burst.y + 0.08, 0]}>
           {[0.4, 0.85, 1.3].map((mult, i) => (
-            <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} scale={0.4 + progress * 5.2 * mult}>
-              <ringGeometry args={[0.48, 0.64, 32]} />
+            <mesh key={i} geometry={SHARED_GEO.ring} rotation={[-Math.PI / 2, 0, 0]} scale={0.4 + progress * 5.2 * mult}>
               <meshBasicMaterial
                 color={i === 1 ? '#ffffff' : color}
                 side={THREE.DoubleSide}
@@ -242,10 +239,10 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
           {[-2.2, -1.3, -0.4, 0.5, 1.4, 2.3].map((rx, i) => (
             <mesh
               key={i}
+              geometry={SHARED_GEO.dodeca}
               position={[rx * (0.6 + progress * 0.6), Math.sin(progress * Math.PI) * (0.9 + (i % 3) * 0.55), (i % 2 === 0 ? 0.3 : -0.3)]}
               rotation={[progress * 4, progress * 3 + i, i]}
             >
-              <dodecahedronGeometry args={[0.22, 0]} />
               <meshStandardMaterial color="#78716c" emissive={color} emissiveIntensity={fade * 1.4} roughness={0.85} />
             </mesh>
           ))}
@@ -257,8 +254,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
           {[0, 1, 2, 3, 4, 5].map((i) => {
             const ang = (i / 6) * Math.PI * 2;
             return (
-              <mesh key={i} position={[Math.cos(ang) * 1.15, 0, Math.sin(ang) * 1.15]}>
-                <cylinderGeometry args={[0.045, 0.045, 3.6, 8]} />
+              <mesh key={i} geometry={SHARED_GEO.cyl} position={[Math.cos(ang) * 1.15, 0, Math.sin(ang) * 1.15]} scale={[0.045, 3.6, 0.045]}>
                 <meshBasicMaterial
                   color={i % 2 === 0 ? color : '#ffffff'}
                   transparent
@@ -268,12 +264,10 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
               </mesh>
             );
           })}
-          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 1.55, 0]}>
-            <torusGeometry args={[1.18, 0.055, 8, 28]} />
+          <mesh geometry={SHARED_GEO.torusFull} rotation={[Math.PI / 2, 0, 0]} position={[0, 1.55, 0]} scale={1.18}>
             <meshBasicMaterial color={color} transparent opacity={fade} blending={THREE.AdditiveBlending} />
           </mesh>
-          <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, -1.2, 0]}>
-            <torusGeometry args={[1.18, 0.055, 8, 28]} />
+          <mesh geometry={SHARED_GEO.torusFull} rotation={[Math.PI / 2, 0, 0]} position={[0, -1.2, 0]} scale={1.18}>
             <meshBasicMaterial color={color} transparent opacity={fade} blending={THREE.AdditiveBlending} />
           </mesh>
         </group>
@@ -285,10 +279,10 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
           return (
             <mesh
               key={i}
+              geometry={SHARED_GEO.cylOpen}
               position={[px * (tx >= 0 ? 1 : -1), -burst.y + active * 2.1, 0]}
               scale={[1 - progress * 0.3, active * 1.4, 1 - progress * 0.3]}
             >
-              <cylinderGeometry args={[0.38, 0.62, 4.4, 16, 1, true]} />
               <meshBasicMaterial
                 color={i === 1 ? '#ffffff' : color}
                 side={THREE.DoubleSide}
@@ -302,8 +296,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         })}
 
       {eff === 'laser_beam' && (
-        <mesh position={[(tx + 1.8) * 0.5, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.26 * (1 - progress * 0.45), 0.38 * (1 - progress * 0.45), Math.abs(tx) + 2.4, 16]} />
+        <mesh geometry={SHARED_GEO.cyl} position={[(tx + 1.8) * 0.5, 0, 0]} rotation={[0, 0, Math.PI / 2]} scale={[0.32 * (1 - progress * 0.45), Math.abs(tx) + 2.4, 0.32 * (1 - progress * 0.45)]}>
           <meshBasicMaterial
             color={color}
             transparent
@@ -321,10 +314,11 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
           return (
             <mesh
               key={i}
+              geometry={SHARED_GEO.octa}
+              scale={0.26}
               position={[Math.cos(ang) * dist, Math.sin(ang) * dist * 0.75, Math.sin(i * 2) * dist * 0.4]}
               rotation={[i, progress * 5, ang]}
             >
-              <octahedronGeometry args={[0.26, 0]} />
               <meshBasicMaterial
                 color={i % 2 === 0 ? '#a5f3fc' : '#ffffff'}
                 transparent
@@ -337,8 +331,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
 
       {eff === 'emp_dome' && (
         <group position={[0, -burst.y + 0.1, 0]}>
-          <mesh scale={0.4 + progress * 4.8}>
-            <sphereGeometry args={[1, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <mesh geometry={SHARED_GEO.dome} scale={0.4 + progress * 4.8}>
             <meshBasicMaterial
               color={color}
               wireframe
@@ -348,8 +341,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
               depthWrite={false}
             />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} scale={0.5 + progress * 5.2}>
-            <ringGeometry args={[0.92, 1.0, 40]} />
+          <mesh geometry={SHARED_GEO.thinRing} rotation={[-Math.PI / 2, 0, 0]} scale={0.5 + progress * 5.2}>
             <meshBasicMaterial
               color="#ffffff"
               side={THREE.DoubleSide}
@@ -363,8 +355,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
 
       {eff === 'supernova_burst' && (
         <group>
-          <mesh scale={0.5 + progress * 4.2}>
-            <sphereGeometry args={[0.55, 18, 16]} />
+          <mesh geometry={SHARED_GEO.sphere} scale={(0.5 + progress * 4.2) * 0.55}>
             <meshBasicMaterial
               color="#ffffff"
               transparent
@@ -374,8 +365,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
             />
           </mesh>
           {[0, Math.PI / 3, (Math.PI * 2) / 3].map((rot, i) => (
-            <mesh key={i} rotation={[rot, rot * 0.7, 0]} scale={0.6 + progress * 5.5}>
-              <torusGeometry args={[0.85, 0.045, 8, 32]} />
+            <mesh key={i} geometry={SHARED_GEO.torusFull} rotation={[rot, rot * 0.7, 0]} scale={(0.6 + progress * 5.5) * 0.85}>
               <meshBasicMaterial
                 color={i === 0 ? '#fde047' : color}
                 transparent
@@ -549,6 +539,21 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
   sparkMultiplier = 1,
 }) => {
   const prunedRef = useRef<number[]>([]);
+  const dangerBurst = useMemo<ActiveBurst | null>(
+    () =>
+      stageId === 'eee_power_lab' && dangerSparkPulse > 0
+        ? {
+            id: dangerSparkPulse,
+            x: ((dangerSparkPulse % 26) / 10 - 1.3),
+            y: 3.1,
+            color: '#facc15',
+            heavy: true,
+            age: 0.08,
+            maxAge: 0.45,
+          }
+        : null,
+    [stageId, dangerSparkPulse]
+  );
 
   useFrame((_state, delta) => {
     const expired: number[] = [];
@@ -568,19 +573,8 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
         <SpecialEffectBurst key={b.id} burst={b} sparkMultiplier={sparkMultiplier} />
       ))}
 
-      {stageId === 'eee_power_lab' && dangerSparkPulse > 0 && (
-        <SpecialEffectBurst
-          burst={{
-            id: 999999,
-            x: (Math.random() - 0.5) * 2.6,
-            y: 3.1,
-            color: '#facc15',
-            heavy: true,
-            age: 0.08,
-            maxAge: 0.45,
-          }}
-          sparkMultiplier={sparkMultiplier}
-        />
+      {dangerBurst && (
+        <SpecialEffectBurst burst={dangerBurst} sparkMultiplier={sparkMultiplier} />
       )}
     </group>
   );

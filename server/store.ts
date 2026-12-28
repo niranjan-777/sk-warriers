@@ -3,8 +3,12 @@ import path from 'path';
 import { DEFAULT_CONFIG, DEFAULT_FIGHTERS } from './defaultData';
 import { FighterConfig, GameConfig } from './types';
 
-export const DATA_DIR = path.join(process.cwd(), 'data');
-export const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
+export const DATA_DIR = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(process.cwd(), 'data');
+export const UPLOADS_DIR = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.join(process.cwd(), 'uploads');
 export const MODELS_DIR = path.join(UPLOADS_DIR, 'models');
 export const TEXTURES_DIR = path.join(UPLOADS_DIR, 'textures');
 export const AUDIO_DIR = path.join(UPLOADS_DIR, 'audio');
@@ -77,9 +81,13 @@ class Store {
   }
 
   public saveConfig(next: GameConfig): GameConfig {
+    const cleanTitle = String(next.gameTitle || '').trim() || DEFAULT_CONFIG.gameTitle;
+    const cleanCollege = String(next.collegeName || '').trim() || DEFAULT_CONFIG.collegeName;
     this.config = {
       ...DEFAULT_CONFIG,
       ...next,
+      gameTitle: cleanTitle,
+      collegeName: cleanCollege,
       announcerSlang: {
         ...DEFAULT_CONFIG.announcerSlang,
         ...(next.announcerSlang || {}),
@@ -90,6 +98,35 @@ class Store {
     };
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(this.config, null, 2), 'utf-8');
     return this.config;
+  }
+
+  private collectFighterUrls(f: FighterConfig): string[] {
+    return [
+      f.customModelUrl,
+      f.customHeadModelUrl,
+      f.customFaceTextureUrl,
+      f.customIntroAnimUrl,
+      f.customSpecialAnimUrl,
+      f.specialSfxUrl,
+      f.introSongUrl,
+      ...Object.values(f.voices || {}).map((v) => v?.audioUrl),
+    ].filter((u): u is string => Boolean(u && u.startsWith('/uploads/')));
+  }
+
+  private removeOrphanUploads(candidateUrls: string[]) {
+    const stillUsed = new Set(this.fighters.flatMap((f) => this.collectFighterUrls(f)));
+    for (const url of candidateUrls) {
+      if (stillUsed.has(url)) continue;
+      try {
+        const rel = url.replace(/^\/uploads\//, '');
+        const resolved = path.resolve(UPLOADS_DIR, rel);
+        if (resolved.startsWith(UPLOADS_DIR) && fs.existsSync(resolved)) {
+          fs.unlinkSync(resolved);
+        }
+      } catch {
+        // ignore cleanup errors
+      }
+    }
   }
 
   public getFighters(): FighterConfig[] {
@@ -107,6 +144,7 @@ class Store {
   }
 
   public upsertFighter(fighter: FighterConfig, replaceDefaults = false): FighterConfig[] {
+    const prevUrls = this.fighters.flatMap((f) => this.collectFighterUrls(f));
     if (replaceDefaults && fighter.customModelUrl) {
       // Permanently purge built-in starter fighters that have no custom model uploaded
       this.fighters = this.fighters.filter(
@@ -121,15 +159,21 @@ class Store {
     } else {
       this.fighters.push(fighter);
     }
-    return this.saveFighters(this.fighters);
+    const saved = this.saveFighters(this.fighters);
+    this.removeOrphanUploads(prevUrls);
+    return saved;
   }
 
   public deleteFighter(id: string): FighterConfig[] {
     if (this.fighters.length <= 1) {
       throw new Error('At least 1 fighter must remain in the roster.');
     }
+    const removed = this.fighters.find((f) => f.id === id);
+    const removedUrls = removed ? this.collectFighterUrls(removed) : [];
     const next = this.fighters.filter((f) => f.id !== id);
-    return this.saveFighters(next);
+    const saved = this.saveFighters(next);
+    this.removeOrphanUploads(removedUrls);
+    return saved;
   }
 
   public resetDefaults(): { config: GameConfig; fighters: FighterConfig[] } {

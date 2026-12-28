@@ -130,7 +130,7 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({
           />
         </label>
         <label className="space-y-1">
-          <span className="text-xs font-semibold uppercase text-slate-400">Rematch Delay (ms)</span>
+          <span className="text-xs font-semibold uppercase text-slate-400">Between-Round KO Delay (ms)</span>
           <input
             type="number"
             min={2000}

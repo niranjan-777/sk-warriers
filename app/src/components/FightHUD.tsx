@@ -23,6 +23,8 @@ interface FightHUDProps {
   mySlot: 0 | 1;
   pingMs: number;
   muted: boolean;
+  volume?: number;
+  onVolumeChange?: (v: number) => void;
   popups: SlangPopup[];
   onToggleMute: () => void;
   onSwitchFighter: () => void;
@@ -40,6 +42,8 @@ export const FightHUD: React.FC<FightHUDProps> = ({
   mySlot,
   pingMs,
   muted,
+  volume = 0.85,
+  onVolumeChange,
   popups,
   onToggleMute,
   onSwitchFighter,
@@ -102,8 +106,8 @@ export const FightHUD: React.FC<FightHUDProps> = ({
             </span>
           </div>
 
-          {/* Persistent Best-of-3 Match/Sets Score Counter */}
-          <div className="flex min-w-0 shrink items-center gap-1 truncate rounded-full border border-amber-400/50 bg-slate-950/88 px-2.5 py-0.5 font-display text-[11px] tracking-wider text-white shadow-lg backdrop-blur-sm sm:px-4 sm:text-sm">
+          {/* Persistent Best-of-3 Match/Sets Score Counter (high-contrast pill) */}
+          <div className="flex min-w-0 shrink items-center gap-1 truncate rounded-full border border-amber-400/70 bg-slate-950/95 px-2.5 py-0.5 font-display text-[11px] tracking-wider text-white shadow-xl backdrop-blur-md sm:px-4 sm:text-sm">
             <span className="hidden text-[10px] text-slate-400 sm:inline">SETS:</span>
             <span className="max-w-[68px] truncate text-cyan-300 sm:max-w-[120px]">
               {p0?.nickname || 'P1'}
@@ -129,24 +133,40 @@ export const FightHUD: React.FC<FightHUDProps> = ({
             >
               <MessageCircle className="h-3 w-3" />
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onToggleMute();
-                setShowVol(!showVol);
-              }}
-              className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700 bg-slate-950/80 text-slate-200 hover:border-cyan-400"
-              title="Mute / Unmute"
-            >
-              {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleMute();
+                  setShowVol((v) => !v);
+                }}
+                className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-700 bg-slate-950/80 text-slate-200 hover:border-cyan-400"
+                title="Mute / Volume"
+              >
+                {muted ? <VolumeX className="h-3 w-3" /> : <Volume2 className="h-3 w-3" />}
+              </button>
+              {showVol && onVolumeChange && (
+                <div className="absolute right-0 top-8 z-30 flex items-center gap-1.5 rounded-full border border-cyan-400/50 bg-slate-950/95 px-2.5 py-1 shadow-xl">
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={muted ? 0 : volume}
+                    onChange={(e) => onVolumeChange(Number(e.target.value))}
+                    className="h-1 w-16 accent-cyan-400"
+                  />
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={onSwitchFighter}
-              className="hidden items-center gap-1 rounded-full border border-slate-700 bg-slate-950/80 px-2 py-0.5 text-[9px] text-slate-200 hover:border-amber-300 md:flex"
+              className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950/85 px-1.5 py-0.5 text-[9px] text-slate-200 hover:border-amber-300 sm:px-2"
+              title="Switch Fighter"
             >
               <RefreshCw className="h-2.5 w-2.5" />
-              Switch
+              <span className="hidden md:inline">Switch</span>
             </button>
             <button
               type="button"

@@ -35,9 +35,8 @@ export function isStandalonePwa(): boolean {
 }
 
 export function isMobileDevice(): boolean {
-  return (
-    window.innerWidth <= 960 ||
-    'ontouchstart' in window ||
-    navigator.maxTouchPoints > 0
-  );
+  const hasTouch =
+    'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+  const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  return mobileUa || (hasTouch && Math.min(window.innerWidth, window.innerHeight) <= 720);
 }

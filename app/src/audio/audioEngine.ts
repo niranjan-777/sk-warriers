@@ -33,6 +33,7 @@ class AudioEngine {
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private reverbBuffer: AudioBuffer | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private volume = 0.85;
   private bgmTimer: number | null = null;
@@ -40,6 +41,8 @@ class AudioEngine {
   private audioCache = new Map<string, AudioBuffer>();
   private introSource: AudioBufferSourceNode | null = null;
   private introFadeTimer: number | null = null;
+  private activeVoiceSource: AudioBufferSourceNode | null = null;
+  private activeSfxSource: AudioBufferSourceNode | null = null;
 
   public ensureUnlocked() {
     if (!this.ctx) {
@@ -66,6 +69,13 @@ class AudioEngine {
         }
       }
       this.reverbBuffer = ir;
+
+      // Cached reusable white-noise buffer (zero per-hit AudioBuffer allocation on budget phones!)
+      const nLen = Math.floor(this.ctx.sampleRate * 0.6);
+      const nb = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+      const nd = nb.getChannelData(0);
+      for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
+      this.noiseBuffer = nb;
     }
 
     if (this.ctx.state === 'suspended') {
@@ -109,7 +119,96 @@ class AudioEngine {
     }
   }
 
-  public async playVoiceUrl(url: string, fxOverride?: Partial<AudioFxSettings>): Promise<boolean> {
+  public stopActiveVoice() {
+    if (this.activeVoiceSource) {
+      try {
+        this.activeVoiceSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.activeVoiceSource = null;
+    }
+  }
+
+  public stopSpecialSfx() {
+    if (this.activeSfxSource) {
+      try {
+        this.activeSfxSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.activeSfxSource = null;
+    }
+  }
+
+  private connectFxChain(
+    src: AudioBufferSourceNode,
+    fx: AudioFxSettings,
+    destGain: GainNode | AudioNode
+  ) {
+    if (!this.ctx) return;
+    src.playbackRate.value = Math.max(0.6, Math.min(1.5, fx.pitchRate));
+
+    const lowShelf = this.ctx.createBiquadFilter();
+    lowShelf.type = 'lowshelf';
+    lowShelf.frequency.value = 120;
+    lowShelf.gain.value = Math.max(-8, Math.min(22, fx.bassBoostDb));
+
+    const presence = this.ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 2200;
+    presence.Q.value = 1.2;
+    presence.gain.value = 2.6;
+
+    const shaper = this.ctx.createWaveShaper();
+    shaper.curve = makeDistortionCurve(fx.distortion);
+    shaper.oversample = '2x';
+
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 14;
+    comp.ratio.value = 4.2;
+
+    const outGain = this.ctx.createGain();
+    outGain.gain.value = Math.max(0.05, Math.min(1.8, fx.volume));
+
+    src.connect(lowShelf);
+    lowShelf.connect(presence);
+    presence.connect(shaper);
+    shaper.connect(comp);
+    comp.connect(outGain);
+    outGain.connect(destGain);
+
+    if (fx.echoAmount > 0.02) {
+      const delay = this.ctx.createDelay(1.0);
+      delay.delayTime.value = 0.22;
+      const feedback = this.ctx.createGain();
+      feedback.gain.value = Math.min(0.65, fx.echoAmount * 0.72);
+      const wet = this.ctx.createGain();
+      wet.gain.value = fx.echoAmount * 0.65;
+      comp.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(wet);
+      wet.connect(destGain);
+    }
+
+    if (fx.reverbAmount > 0.02 && this.reverbBuffer) {
+      const conv = this.ctx.createConvolver();
+      conv.buffer = this.reverbBuffer;
+      const wet = this.ctx.createGain();
+      wet.gain.value = fx.reverbAmount * 0.75;
+      comp.connect(conv);
+      conv.connect(wet);
+      wet.connect(destGain);
+    }
+  }
+
+  public async playVoiceUrl(
+    url: string,
+    fxOverride?: Partial<AudioFxSettings>,
+    channel: 'voice' | 'sfx' = 'voice'
+  ): Promise<boolean> {
     if (this.muted) return false;
     this.ensureUnlocked();
     if (!this.ctx || !this.masterGain) return false;
@@ -122,67 +221,23 @@ class AudioEngine {
       const buffer = this.audioCache.get(url);
       if (!buffer) return false;
 
+      if (channel === 'voice') this.stopActiveVoice();
+      else this.stopSpecialSfx();
+
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
-      src.playbackRate.value = Math.max(0.6, Math.min(1.5, fx.pitchRate));
-
-      const lowShelf = this.ctx.createBiquadFilter();
-      lowShelf.type = 'lowshelf';
-      lowShelf.frequency.value = 120;
-      lowShelf.gain.value = Math.max(-8, Math.min(22, fx.bassBoostDb));
-
-      const presence = this.ctx.createBiquadFilter();
-      presence.type = 'peaking';
-      presence.frequency.value = 2200;
-      presence.Q.value = 1.2;
-      presence.gain.value = 2.6;
-
-      const shaper = this.ctx.createWaveShaper();
-      shaper.curve = makeDistortionCurve(fx.distortion);
-      shaper.oversample = '2x';
-
-      const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.value = -16;
-      comp.knee.value = 14;
-      comp.ratio.value = 4.2;
-
-      const outGain = this.ctx.createGain();
-      outGain.gain.value = Math.max(0.05, Math.min(1.8, fx.volume));
-
-      // Chain: Source -> Bass -> Presence -> Distortion -> Out
-      src.connect(lowShelf);
-      lowShelf.connect(presence);
-      presence.connect(shaper);
-      shaper.connect(comp);
-      comp.connect(outGain);
-      outGain.connect(this.masterGain);
-
-      // Echo feedback send
-      if (fx.echoAmount > 0.02) {
-        const delay = this.ctx.createDelay(1.0);
-        delay.delayTime.value = 0.22;
-        const feedback = this.ctx.createGain();
-        feedback.gain.value = Math.min(0.65, fx.echoAmount * 0.72);
-        const wet = this.ctx.createGain();
-        wet.gain.value = fx.echoAmount * 0.65;
-        comp.connect(delay);
-        delay.connect(feedback);
-        feedback.connect(delay);
-        delay.connect(wet);
-        wet.connect(this.masterGain);
+      this.connectFxChain(src, fx, this.masterGain);
+      if (channel === 'voice') {
+        this.activeVoiceSource = src;
+        src.onended = () => {
+          if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+        };
+      } else {
+        this.activeSfxSource = src;
+        src.onended = () => {
+          if (this.activeSfxSource === src) this.activeSfxSource = null;
+        };
       }
-
-      // Reverb send
-      if (fx.reverbAmount > 0.02 && this.reverbBuffer) {
-        const conv = this.ctx.createConvolver();
-        conv.buffer = this.reverbBuffer;
-        const wet = this.ctx.createGain();
-        wet.gain.value = fx.reverbAmount * 0.75;
-        comp.connect(conv);
-        conv.connect(wet);
-        wet.connect(this.masterGain);
-      }
-
       src.start();
       return true;
     } catch {
@@ -252,44 +307,42 @@ class AudioEngine {
    * Plays a character's custom intro song (up to maxSec, default 5s) with smooth fade-out.
    * Respects per-fighter audio FX (bass boost, echo, reverb, distortion, volume).
    */
-  public async playIntroSong(url: string, maxSec = 5, fxOverride?: Partial<AudioFxSettings>) {
+  public async playIntroSong(
+    url: string,
+    maxSec = 5,
+    fxOverride?: Partial<AudioFxSettings>
+  ): Promise<boolean> {
     this.stopIntroSong();
-    if (this.muted || !url) return;
+    if (this.muted || !url) return false;
     this.ensureUnlocked();
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.masterGain) return false;
     try {
       if (!this.audioCache.has(url)) await this.preloadClip(url);
       const buffer = this.audioCache.get(url);
-      if (!buffer) return;
+      if (!buffer) return false;
       const fx: AudioFxSettings = { ...DEFAULT_AUDIO_FX, ...(fxOverride || {}) };
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
-      src.playbackRate.value = Math.max(0.75, Math.min(1.3, fx.pitchRate));
 
-      const lowShelf = this.ctx.createBiquadFilter();
-      lowShelf.type = 'lowshelf';
-      lowShelf.frequency.value = 120;
-      lowShelf.gain.value = Math.max(-8, Math.min(20, fx.bassBoostDb));
-
-      const gain = this.ctx.createGain();
-      const targetVol = Math.max(0.1, Math.min(1.5, fx.volume)) * 0.9;
+      const fadeGain = this.ctx.createGain();
       const now = this.ctx.currentTime;
       const dur = Math.max(1.5, Math.min(10, maxSec));
-      gain.gain.setValueAtTime(targetVol, now);
-      gain.gain.setValueAtTime(targetVol, now + Math.max(0.5, dur - 0.55));
-      gain.gain.linearRampToValueAtTime(0.001, now + dur);
+      fadeGain.gain.setValueAtTime(0.92, now);
+      fadeGain.gain.setValueAtTime(0.92, now + Math.max(0.5, dur - 0.55));
+      fadeGain.gain.linearRampToValueAtTime(0.001, now + dur);
 
-      src.connect(lowShelf);
-      lowShelf.connect(gain);
-      gain.connect(this.masterGain);
+      // Route through the full customizable FX chain (Bass, Pitch, Echo, Reverb, Distortion, Volume!)
+      this.connectFxChain(src, fx, fadeGain);
+      fadeGain.connect(this.masterGain);
       src.start(now);
       src.stop(now + dur + 0.05);
       this.introSource = src;
       this.introFadeTimer = window.setTimeout(() => {
         if (this.introSource === src) this.introSource = null;
       }, (dur + 0.1) * 1000);
+      return true;
     } catch {
-      // ignore decode/network failure
+      return false;
     }
   }
 
@@ -325,7 +378,7 @@ class AudioEngine {
     if (this.muted) return;
     this.playThunderclap();
     if (fighter?.specialSfxUrl) {
-      await this.playVoiceUrl(fighter.specialSfxUrl, fighter.audioFx);
+      await this.playVoiceUrl(fighter.specialSfxUrl, fighter.audioFx, 'sfx');
     } else {
       this.playSpecialSurge();
     }
@@ -468,26 +521,21 @@ class AudioEngine {
   }
 
   private playNoiseBurst(duration: number, freq: number, level: number) {
-    if (!this.ctx || !this.masterGain) return;
-    const sampleRate = this.ctx.sampleRate;
-    const count = Math.floor(sampleRate * duration);
-    const buffer = this.ctx.createBuffer(1, count, sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < count; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / count);
-    }
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.value = freq;
     filter.Q.value = 1.4;
     const g = this.ctx.createGain();
-    g.gain.value = level;
+    g.gain.setValueAtTime(level, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + duration);
     src.connect(filter);
     filter.connect(g);
     g.connect(this.masterGain);
-    src.start();
+    src.start(now, Math.random() * 0.15, duration);
   }
 
   public startBgm() {

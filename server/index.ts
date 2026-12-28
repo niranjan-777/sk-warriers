@@ -9,7 +9,7 @@ import path from 'path';
 import { Server as SocketIOServer } from 'socket.io';
 import { serializeRoom } from './gameEngine';
 import { roomManager } from './roomManager';
-import { AUDIO_DIR, ensureDirs, MODELS_DIR, store, TEXTURES_DIR, UPLOADS_DIR } from './store';
+import { AUDIO_DIR, DATA_DIR, ensureDirs, MODELS_DIR, store, TEXTURES_DIR, UPLOADS_DIR } from './store';
 import { DEFAULT_AUDIO_FX, SPECIAL_EFFECTS } from './defaultData';
 import { synthesizeVoice } from './tts';
 import { AiDifficulty, FighterConfig, GameConfig, Gender, PlayerInput, StageId } from './types';
@@ -23,36 +23,82 @@ const CORS_ORIGINS = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const corsOption = CORS_ORIGINS.length > 0 ? CORS_ORIGINS : true;
+const corsOption =
+  CORS_ORIGINS.length > 0
+    ? CORS_ORIGINS
+    : process.env.NODE_ENV === 'production'
+      ? false
+      : true;
 
 if (process.env.NODE_ENV === 'production' && !process.env.ADMIN_PIN) {
   console.warn('[SECURITY] ADMIN_PIN env var not set in production! Set ADMIN_PIN in Railway Variables.');
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
-  cors: { origin: corsOption, credentials: true },
+  cors: { origin: corsOption, credentials: Boolean(CORS_ORIGINS.length > 0) },
   pingInterval: 5000,
   pingTimeout: 10000,
 });
 
-app.use(cors({ origin: corsOption, credentials: true }));
+app.use(cors({ origin: corsOption, credentials: Boolean(CORS_ORIGINS.length > 0) }));
 app.use(express.json({ limit: '5mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '1h' }));
 
-// In-memory admin session token store with 24h TTL + PIN brute-force rate limit
-const adminTokens = new Map<string, number>();
+// Signed HMAC admin tokens + file-backed revoked list survive server restarts!
+const SECRET_PATH = path.join(DATA_DIR, '.session_secret');
+const loadSessionSecret = () => {
+  if (process.env.SESSION_SECRET?.trim()) return process.env.SESSION_SECRET.trim();
+  try {
+    if (fs.existsSync(SECRET_PATH)) return fs.readFileSync(SECRET_PATH, 'utf-8').trim();
+    const s = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(SECRET_PATH, s, 'utf-8');
+    return s;
+  } catch {
+    return crypto.createHash('sha256').update(`volt-${ADMIN_PIN}`).digest('hex');
+  }
+};
+const SESSION_SECRET = loadSessionSecret();
+const revokedTokens = new Set<string>();
 const pinAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function issueAdminToken(): string {
+  const exp = Date.now() + 24 * 60 * 60 * 1000;
+  const nonce = crypto.randomBytes(12).toString('hex');
+  const payload = `${exp}.${nonce}`;
+  const sig = crypto
+    .createHmac('sha256', `${SESSION_SECRET}:${ADMIN_PIN}`)
+    .update(payload)
+    .digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token: string): boolean {
+  if (!token || revokedTokens.has(token)) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [expStr, nonce, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || exp <= Date.now()) return false;
+  const expected = crypto
+    .createHmac('sha256', `${SESSION_SECRET}:${ADMIN_PIN}`)
+    .update(`${expStr}.${nonce}`)
+    .digest('hex');
+  try {
+    return crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'));
+  } catch {
+    return false;
+  }
+}
 
 function cleanupAdminTokens() {
   const now = Date.now();
-  for (const [tok, exp] of adminTokens.entries()) {
-    if (exp <= now) adminTokens.delete(tok);
-  }
   for (const [ip, rec] of pinAttempts.entries()) {
     if (rec.resetAt <= now) pinAttempts.delete(ip);
   }
+  if (revokedTokens.size > 500) revokedTokens.clear();
 }
 setInterval(cleanupAdminTokens, 60_000 * 10);
 
@@ -62,9 +108,7 @@ function requireAdmin(req: express.Request, res: express.Response, next: express
     (req.header('authorization')?.startsWith('Bearer ')
       ? req.header('authorization')?.slice(7)
       : '');
-  const exp = token ? adminTokens.get(token) : undefined;
-  if (!token || !exp || exp <= Date.now()) {
-    if (token) adminTokens.delete(token);
+  if (!verifyAdminToken(token || '')) {
     res.status(401).json({ error: 'Unauthorized: invalid or expired developer PIN session.' });
     return;
   }
@@ -171,16 +215,23 @@ app.post('/api/admin/auth', (req, res) => {
     return;
   }
   pinAttempts.delete(ip);
-  const token = crypto.randomBytes(24).toString('hex');
-  adminTokens.set(token, now + 24 * 60 * 60 * 1000);
+  const token = issueAdminToken();
   res.json({ ok: true, token });
 });
 
 app.post('/api/admin/logout', requireAdmin, (req, res) => {
   const token = req.header('x-admin-token') || '';
-  adminTokens.delete(token);
+  if (token) revokedTokens.add(token);
   res.json({ ok: true });
 });
+
+const sanitizeAssetUrl = (u: unknown): string | null => {
+  if (typeof u !== 'string') return null;
+  const trimmed = u.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/uploads/') || /^https?:\/\//i.test(trimmed)) return trimmed.slice(0, 300);
+  return null;
+};
 
 app.put('/api/admin/config', requireAdmin, (req, res) => {
   try {
@@ -189,13 +240,61 @@ app.put('/api/admin/config', requireAdmin, (req, res) => {
       res.status(400).json({ ok: false, error: 'Game Title and College Name cannot be empty.' });
       return;
     }
+    const base = store.getConfig();
+    const safeStages = Array.isArray(body.stages) && body.stages.length > 0
+      ? body.stages.slice(0, 6).map((s, i) => ({
+          ...base.stages[i],
+          ...s,
+          name: String(s?.name || base.stages[i]?.name || 'Arena').trim().slice(0, 48),
+          subtitle: String(s?.subtitle || '').trim().slice(0, 100),
+        }))
+      : base.stages;
+    const safeWeapons = Array.isArray(body.weapons) && body.weapons.length > 0
+      ? body.weapons.slice(0, 10).map((w, i) => ({
+          ...base.weapons[i],
+          ...w,
+          name: String(w?.name || base.weapons[i]?.name || 'Weapon').trim().slice(0, 48),
+          shortLabel: String(w?.shortLabel || base.weapons[i]?.shortLabel || 'Gear').trim().slice(0, 16),
+        }))
+      : base.weapons;
+    const safeEmotes = Array.isArray(body.emotes) && body.emotes.length > 0
+      ? body.emotes
+          .slice(0, 12)
+          .filter((e) => e?.label?.trim() && e?.text?.trim())
+          .map((e, i) => ({
+            id: String(e.id || `em_${i}`).slice(0, 24),
+            label: String(e.label).trim().slice(0, 24),
+            text: String(e.text).trim().slice(0, 64),
+          }))
+      : base.emotes;
+    const sanitizeList = (arr: unknown, fb: string[]) =>
+      Array.isArray(arr)
+        ? arr.map((x) => String(x || '').trim().slice(0, 60)).filter(Boolean).slice(0, 20)
+        : fb;
     const clean: GameConfig = {
-      ...store.getConfig(),
+      ...base,
       ...body,
       gameTitle: body.gameTitle.trim().slice(0, 48),
       collegeName: body.collegeName.trim().slice(0, 48),
       tagline: String(body.tagline || '').trim().slice(0, 100),
-      rematchDelayMs: Math.max(1800, Math.min(10000, Number(body.rematchDelayMs) || 3600)),
+      roundBannerPrefix: String(body.roundBannerPrefix || base.roundBannerPrefix).trim().slice(0, 16),
+      fightBannerText: String(body.fightBannerText || base.fightBannerText).trim().slice(0, 28),
+      koBannerText: String(body.koBannerText || base.koBannerText).trim().slice(0, 28),
+      shortCircuitBannerText: String(body.shortCircuitBannerText || base.shortCircuitBannerText).trim().slice(0, 36),
+      specialMoveName: String(body.specialMoveName || base.specialMoveName).trim().slice(0, 28),
+      specialMeterLabel: String(body.specialMeterLabel || base.specialMeterLabel).trim().slice(0, 20),
+      rematchDelayMs: Math.max(2000, Math.min(8000, Number(body.rematchDelayMs) || 3600)),
+      stages: safeStages,
+      weapons: safeWeapons,
+      emotes: safeEmotes.length > 0 ? safeEmotes : base.emotes,
+      announcerSlang: {
+        intro: sanitizeList(body.announcerSlang?.intro, base.announcerSlang.intro),
+        combo: sanitizeList(body.announcerSlang?.combo, base.announcerSlang.combo),
+        heavy: sanitizeList(body.announcerSlang?.heavy, base.announcerSlang.heavy),
+        block: sanitizeList(body.announcerSlang?.block, base.announcerSlang.block),
+        special: sanitizeList(body.announcerSlang?.special, base.announcerSlang.special),
+        ko: sanitizeList(body.announcerSlang?.ko, base.announcerSlang.ko),
+      },
     };
     const saved = store.saveConfig(clean);
     broadcastLiveData();
@@ -244,6 +343,23 @@ app.post('/api/admin/fighters', requireAdmin, (req, res) => {
     f.specialEffectId = f.specialEffectId && validEffects.has(f.specialEffectId) ? f.specialEffectId : 'lightning_storm';
     f.introAnimId = f.introAnimId && validIntroAnims.has(f.introAnimId) ? f.introAnimId : 'aura_walk';
     f.introSongDurationSec = clampNum(f.introSongDurationSec, 2, 10, 5);
+    f.customModelUrl = sanitizeAssetUrl(f.customModelUrl);
+    f.customHeadModelUrl = sanitizeAssetUrl(f.customHeadModelUrl);
+    f.customFaceTextureUrl = sanitizeAssetUrl(f.customFaceTextureUrl);
+    f.customIntroAnimUrl = sanitizeAssetUrl(f.customIntroAnimUrl);
+    f.customSpecialAnimUrl = sanitizeAssetUrl(f.customSpecialAnimUrl);
+    f.specialSfxUrl = sanitizeAssetUrl(f.specialSfxUrl);
+    f.introSongUrl = sanitizeAssetUrl(f.introSongUrl);
+    if (f.voices) {
+      for (const k of ['select', 'intro', 'attack', 'special', 'ko'] as const) {
+        if (f.voices[k]) {
+          f.voices[k] = {
+            text: String(f.voices[k]?.text || '').trim().slice(0, 200),
+            audioUrl: sanitizeAssetUrl(f.voices[k]?.audioUrl) || undefined,
+          };
+        }
+      }
+    }
     f.arcColor = isHexColor(f.arcColor, '#22d3ee');
     f.stats = {
       speed: clampNum(f.stats?.speed, 30, 100, 80),
@@ -272,6 +388,7 @@ app.delete('/api/admin/fighters/:id', requireAdmin, (req, res) => {
   try {
     const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const list = store.deleteFighter(id);
+    roomManager.reassignDeletedFighter(id);
     broadcastLiveData();
     res.json({ ok: true, fighters: list });
   } catch (err) {
@@ -280,6 +397,11 @@ app.delete('/api/admin/fighters/:id', requireAdmin, (req, res) => {
 });
 
 app.post('/api/admin/upload', requireAdmin, (req, res) => {
+  const declaredLen = Number(req.header('content-length') || 0);
+  if (declaredLen > 21 * 1024 * 1024) {
+    res.status(413).json({ ok: false, error: 'Upload exceeds 20 MB maximum size.' });
+    return;
+  }
   upload.single('file')(req, res, (err: unknown) => {
     if (err) {
       const msg = err instanceof Error ? err.message : 'Upload rejected.';
@@ -339,6 +461,21 @@ function getRate(id: string) {
   return r;
 }
 
+function allowRoomAction(socketId: string): boolean {
+  const rate = getRate(socketId);
+  const now = Date.now();
+  if (now - rate.joinWindow >= 60_000) {
+    rate.joinWindow = now;
+    rate.joinCount = 0;
+  }
+  rate.joinCount += 1;
+  return rate.joinCount <= 20;
+}
+
+roomManager.setOnGraceExpired((remaining) => {
+  io.to(remaining.code).emit('room:state', serializeRoom(remaining, false));
+});
+
 // ---- Socket.io Online 1v1 Multiplayer ----
 io.on('connection', (socket) => {
   socket.emit('config:updated', {
@@ -346,21 +483,31 @@ io.on('connection', (socket) => {
     fighters: store.getFighters(),
   });
 
-  socket.on('ping:check', (sentAt: number, ack?: (serverAt: number) => void) => {
-    if (typeof ack === 'function') ack(sentAt);
+  socket.on('ping:check', (sentAt: unknown, ack?: (serverAt: number) => void) => {
+    if (typeof ack === 'function' && typeof sentAt === 'number' && Number.isFinite(sentAt)) {
+      ack(sentAt);
+    }
   });
 
   socket.on(
     'room:create',
     (payload: { nickname?: string; fighterId?: string }, ack?: (res: unknown) => void) => {
+      if (!allowRoomAction(socket.id)) {
+        ack?.({ ok: false, error: 'Too many room requests. Wait a moment.' });
+        return;
+      }
       const { room, slot } = roomManager.createRoom(
         socket.id,
         (payload?.nickname || 'Player 1').slice(0, 18),
         payload?.fighterId
       );
+      const reconnectToken = crypto.randomBytes(16).toString('hex');
+      roomManager.assignReconnectToken(socket.id, reconnectToken);
       socket.join(room.code);
       const snap = serializeRoom(room, false);
-      if (typeof ack === 'function') ack({ ok: true, roomCode: room.code, slot, state: snap });
+      if (typeof ack === 'function') {
+        ack({ ok: true, roomCode: room.code, slot, reconnectToken, state: snap });
+      }
       io.to(room.code).emit('room:state', snap);
     }
   );
@@ -371,6 +518,10 @@ io.on('connection', (socket) => {
       payload: { roomCode: string; nickname?: string; fighterId?: string },
       ack?: (res: unknown) => void
     ) => {
+      if (!allowRoomAction(socket.id)) {
+        ack?.({ ok: false, error: 'Too many room requests. Wait a moment.' });
+        return;
+      }
       const result = roomManager.joinRoom(
         socket.id,
         payload?.roomCode || '',
@@ -381,12 +532,39 @@ io.on('connection', (socket) => {
         if (typeof ack === 'function') ack({ ok: false, error: result.error });
         return;
       }
+      const reconnectToken = crypto.randomBytes(16).toString('hex');
+      roomManager.assignReconnectToken(socket.id, reconnectToken);
       socket.join(result.room.code);
       const snap = serializeRoom(result.room, false);
       if (typeof ack === 'function') {
-        ack({ ok: true, roomCode: result.room.code, slot: result.slot, state: snap });
+        ack({
+          ok: true,
+          roomCode: result.room.code,
+          slot: result.slot,
+          reconnectToken,
+          state: snap,
+        });
       }
       io.to(result.room.code).emit('room:state', snap);
+    }
+  );
+
+  socket.on(
+    'room:reconnect',
+    (payload: { roomCode: string; reconnectToken: string }, ack?: (res: unknown) => void) => {
+      const res = roomManager.reconnectPlayer(
+        socket.id,
+        payload?.roomCode || '',
+        payload?.reconnectToken || ''
+      );
+      if (res.error || !res.room) {
+        ack?.({ ok: false, error: res.error || 'Reconnect failed.' });
+        return;
+      }
+      socket.join(res.room.code);
+      const snap = serializeRoom(res.room, false);
+      ack?.({ ok: true, slot: res.slot, state: snap });
+      io.to(res.room.code).emit('room:state', snap);
     }
   );
 
@@ -401,6 +579,10 @@ io.on('connection', (socket) => {
       },
       ack?: (res: unknown) => void
     ) => {
+      if (!allowRoomAction(socket.id)) {
+        ack?.({ ok: false, error: 'Too many room requests. Wait a moment.' });
+        return;
+      }
       const { room, slot } = roomManager.createAiRoom(
         socket.id,
         (payload?.nickname || 'Player').slice(0, 18),
@@ -502,7 +684,7 @@ io.on('connection', (socket) => {
 
   socket.on('disconnect', () => {
     socketRates.delete(socket.id);
-    const remaining = roomManager.leaveRoom(socket.id);
+    const remaining = roomManager.handleSocketDisconnect(socket.id);
     if (remaining) {
       io.to(remaining.code).emit('room:state', serializeRoom(remaining, false));
     }

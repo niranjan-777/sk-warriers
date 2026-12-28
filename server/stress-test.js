@@ -164,14 +164,21 @@ async function runTests() {
     `emotesAccepted=${emotesReceived} (expected <= 12 in 2.6s)`
   );
 
-  // --- TEST 5: Mid-fight disconnect does not freeze remaining player ---
-  p2.disconnect();
+  // --- TEST 5: Mid-fight disconnect holds 15s grace window, explicit leave resets cleanly & clears scores ---
+  p2.emit('room:leave');
   await sleep(300);
   check(
-    'Mid-Fight Disconnect Recovery',
-    latestRoom && latestRoom.phase === 'lobby' && latestRoom.players[1] === null && latestRoom.players[0]?.ready === false,
-    `phase=${latestRoom?.phase}, p1Ready=${latestRoom?.players[0]?.ready}, p2=${latestRoom?.players[1]}`
+    'Mid-Fight Leave Recovery & Score Reset',
+    latestRoom &&
+      latestRoom.phase === 'lobby' &&
+      latestRoom.players[1] === null &&
+      latestRoom.players[0]?.ready === false &&
+      latestRoom.players[0]?.roundWins === 0 &&
+      latestRoom.players[0]?.setsWon === 0 &&
+      latestRoom.players[0]?.socketId === 'P0',
+    `phase=${latestRoom?.phase}, p1Ready=${latestRoom?.players[0]?.ready}, p2=${latestRoom?.players[1]}, sid=${latestRoom?.players[0]?.socketId}`
   );
+  p2.disconnect();
 
   for (const c of stormClients) c.disconnect();
 

@@ -18,5 +18,6 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Unused duplicate model upload
+# Unused duplicate model upload & local session secret
 server/uploads/models/model_1798260725588_e1e575.fbx
+server/data/.session_secret

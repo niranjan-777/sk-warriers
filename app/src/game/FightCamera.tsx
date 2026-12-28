@@ -46,6 +46,8 @@ export const FightCamera: React.FC<FightCameraProps> = ({
 
     // 1) Dramatic 3D Spotlight Pedestal framing for Swipeable Character Select Lobby
     if (spotlightHero) {
+      shakeRef.current = 0;
+      tiltRef.current = 0;
       const sway = Math.sin(clock.elapsedTime * 0.6) * 0.42;
       targetPos.current.set(-0.35 + sway, 1.38, 3.65);
       camera.position.lerp(targetPos.current, 1 - Math.exp(-5 * dt));
@@ -56,6 +58,8 @@ export const FightCamera: React.FC<FightCameraProps> = ({
 
     // 2) Main lobby hero framing showing both fighters closely
     if (lobbyShowcase) {
+      shakeRef.current = 0;
+      tiltRef.current = 0;
       const sway = Math.sin(clock.elapsedTime * 0.42) * 0.85;
       targetPos.current.set(sway, 1.5, 5.85);
       camera.position.lerp(targetPos.current, 1 - Math.exp(-3.5 * dt));

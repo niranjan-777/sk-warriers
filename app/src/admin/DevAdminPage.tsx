@@ -28,6 +28,9 @@ import { INTRO_ANIM_PRESETS } from '../game/introAnims';
 import { AdminPreview3D } from './AdminPreview3D';
 import { BrandingTab } from './BrandingTab';
 
+const BACKEND_BASE = (import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_SERVER_URL || '').replace(/\/+$/, '');
+const apiUrl = (path: string) => (BACKEND_BASE ? `${BACKEND_BASE}${path}` : path);
+
 const FX_PRESETS: { label: string; fx: AudioFxSettings }[] = [
   { label: 'Natural', fx: { bassBoostDb: 2, pitchRate: 1.0, echoAmount: 0, reverbAmount: 0.05, distortion: 0, volume: 1.0 } },
   { label: 'Deep Bass', fx: { bassBoostDb: 15, pitchRate: 0.92, echoAmount: 0.14, reverbAmount: 0.12, distortion: 0.06, volume: 1.1 } },
@@ -58,6 +61,7 @@ export const DevAdminPage: React.FC = () => {
   const [draftFighter, setDraftFighter] = useState<FighterConfig | null>(null);
   const [replaceDefaults, setReplaceDefaults] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const showToast = (msg: string) => {
@@ -65,9 +69,13 @@ export const DevAdminPage: React.FC = () => {
     window.setTimeout(() => setToast(null), 2600);
   };
 
-  useEffect(() => {
-    fetch('/api/bootstrap')
-      .then((r) => r.json())
+  const loadBootstrap = () => {
+    setLoadError(null);
+    fetch(apiUrl('/api/bootstrap'))
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then(
         (d: {
           config: GameConfig;
@@ -83,14 +91,21 @@ export const DevAdminPage: React.FC = () => {
           }
         }
       )
-      .catch(() => showToast('Failed to reach backend server API.'));
+      .catch(() => {
+        setLoadError('Failed to reach backend server API.');
+        showToast('Failed to reach backend server API.');
+      });
+  };
+
+  useEffect(() => {
+    loadBootstrap();
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     try {
-      const resp = await fetch('/api/admin/auth', {
+      const resp = await fetch(apiUrl('/api/admin/auth'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pin }),
@@ -122,7 +137,7 @@ export const DevAdminPage: React.FC = () => {
   const uploadFile = async (file: File): Promise<string | null> => {
     const fd = new FormData();
     fd.append('file', file);
-    const resp = await fetch('/api/admin/upload', {
+    const resp = await fetch(apiUrl('/api/admin/upload'), {
       method: 'POST',
       headers: { 'x-admin-token': token || '' },
       body: fd,
@@ -143,7 +158,7 @@ export const DevAdminPage: React.FC = () => {
     if (!config) return;
     setSaving(true);
     try {
-      const resp = await fetch('/api/admin/config', {
+      const resp = await fetch(apiUrl('/api/admin/config'), {
         method: 'PUT',
         headers: authHeaders(),
         body: JSON.stringify(config),
@@ -167,7 +182,7 @@ export const DevAdminPage: React.FC = () => {
     if (!draftFighter) return;
     setSaving(true);
     try {
-      const resp = await fetch('/api/admin/fighters', {
+      const resp = await fetch(apiUrl('/api/admin/fighters'), {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({
@@ -205,7 +220,7 @@ export const DevAdminPage: React.FC = () => {
   const deleteFighter = async (id: string) => {
     if (!confirm('Delete this fighter permanently?')) return;
     try {
-      const resp = await fetch(`/api/admin/fighters/${encodeURIComponent(id)}`, {
+      const resp = await fetch(apiUrl(`/api/admin/fighters/${encodeURIComponent(id)}`), {
         method: 'DELETE',
         headers: authHeaders(),
       });
@@ -234,6 +249,8 @@ export const DevAdminPage: React.FC = () => {
       gender: 'male',
       weaponId: 'tesla_gauntlets',
       arcColor: '#22d3ee',
+      specialEffectId: 'lightning_storm',
+      audioFx: { ...DEFAULT_AUDIO_FX },
       stats: { speed: 82, power: 84, voltage: 88 },
       outfit: {
         primaryColor: '#1e293b',
@@ -268,7 +285,7 @@ export const DevAdminPage: React.FC = () => {
 
   const resetAll = async () => {
     if (!confirm('Reset all branding, slang, and fighters back to SKUCET defaults?')) return;
-    const resp = await fetch('/api/admin/reset', { method: 'POST', headers: authHeaders() });
+    const resp = await fetch(apiUrl('/api/admin/reset'), { method: 'POST', headers: authHeaders() });
     const data = (await resp.json()) as { config: GameConfig; fighters: FighterConfig[] };
     if (resp.ok) {
       setConfig(data.config);
@@ -394,6 +411,18 @@ export const DevAdminPage: React.FC = () => {
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl p-4 sm:p-6">
+        {loadError && (
+          <div className="mb-4 flex items-center justify-between rounded-xl border border-red-500/45 bg-red-950/50 px-4 py-3 text-sm text-red-100">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={loadBootstrap}
+              className="rounded-lg bg-red-400 px-3 py-1 text-xs font-bold uppercase text-slate-950"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {tab === 'branding' && config && (
           <BrandingTab
             config={config}
@@ -1062,6 +1091,17 @@ export const DevAdminPage: React.FC = () => {
                                 }}
                               />
                             </label>
+                            {draftFighter.specialSfxUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftFighter({ ...draftFighter, specialSfxUrl: null })
+                                }
+                                className="rounded-lg border border-rose-500/40 px-2.5 py-1.5 text-xs font-bold uppercase text-rose-300 hover:bg-rose-500/20"
+                              >
+                                Clear
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1174,6 +1214,23 @@ export const DevAdminPage: React.FC = () => {
                               }}
                             />
                           </label>
+                          {entry.audioUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraftFighter({
+                                  ...draftFighter,
+                                  voices: {
+                                    ...draftFighter.voices,
+                                    [vt.id]: { ...entry, audioUrl: undefined },
+                                  },
+                                })
+                              }
+                              className="rounded-lg border border-rose-500/40 px-2.5 py-2 text-xs font-bold uppercase text-rose-300 hover:bg-rose-500/20"
+                            >
+                              Clear
+                            </button>
+                          )}
                         </div>
                       </div>
                     );

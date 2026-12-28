@@ -361,9 +361,9 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
 
   const dt = rawDt * room.timeScale;
 
-  // Active combat clock
+  // Active combat clock scales with timeScale so slow-mo Thunder Specials never cause unfair Time-Out KOs
   if (room.roundPhase === 'active') {
-    room.roundTimer = Math.max(0, room.roundTimer - rawDt);
+    room.roundTimer = Math.max(0, room.roundTimer - dt);
     if (room.roundTimer <= 0) {
       const loser: 0 | 1 = p0.hp >= p1.hp ? 1 : 0;
       triggerKO(room, loser, false);
@@ -708,7 +708,10 @@ export function serializeRoom(room: RoomInternal, flushEvents = false): RoomStat
     winnerSlot: room.winnerSlot,
     bannerText: room.bannerText,
     bannerSubtext: room.bannerSubtext,
-    players: [room.players[0], room.players[1]],
+    players: [
+      room.players[0] ? { ...room.players[0], socketId: 'P0' } : null,
+      room.players[1] ? { ...room.players[1], socketId: 'P1' } : null,
+    ],
     events,
     serverTime: Date.now(),
   };

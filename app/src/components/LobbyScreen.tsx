@@ -77,7 +77,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </button>
           <div className="flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-950/75 px-2.5 py-1 text-[11px] font-semibold text-slate-200 backdrop-blur-md">
             <span className={`h-2 w-2 rounded-full ${pingColor}`} />
-            <span>{connected ? `${pingMs} ms` : 'Offline (AI Ready)'}</span>
+            <span>{connected ? (pingMs > 0 ? `${pingMs} ms` : '-- ms') : 'Offline (AI Ready)'}</span>
           </div>
           <button
             type="button"
@@ -146,7 +146,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (roomInput.trim().length >= 4) {
+                if (roomInput.trim().length === 6) {
                   saveAndRun(() =>
                     onJoinRoom(roomInput.trim().toUpperCase(), nickname.trim() || 'Player 2')
                   );
@@ -164,7 +164,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               />
               <button
                 type="submit"
-                disabled={!connected || roomInput.trim().length < 4}
+                disabled={!connected || roomInput.trim().length !== 6}
                 className="flex shrink-0 items-center justify-center gap-1 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 px-3.5 py-2.5 font-display text-base font-bold uppercase tracking-wider text-slate-950 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40"
               >
                 Join

@@ -120,16 +120,6 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
         const scene = instantiateCachedModel(entry);
         const rigMap = buildHumanoidRigMap(scene);
 
-        // Attach assigned 3D electrical lab weapon to hand bones when present
-        if (rigMap && (rigMap.rightHand || rigMap.leftHand)) {
-          const w = buildWeaponMeshes(config.weaponId, config.arcColor);
-          const invScale = 1 / Math.max(0.001, scene.scale.x);
-          w.rightHandGroup.scale.setScalar(invScale);
-          w.leftHandGroup.scale.setScalar(invScale);
-          if (rigMap.rightHand) rigMap.rightHand.bone.add(w.rightHandGroup);
-          if (rigMap.leftHand) rigMap.leftHand.bone.add(w.leftHandGroup);
-        }
-
         const auraMat = new THREE.MeshStandardMaterial({
           color: config.arcColor,
           emissive: new THREE.Color(config.arcColor),
@@ -169,6 +159,36 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     };
   }, [config.customModelUrl, allowCustomModel]);
 
+  // Attach/update & cleanly dispose hand-bone weapon whenever weaponId or arcColor changes!
+  useEffect(() => {
+    if (!customGltf?.rigMap) return;
+    const { rigMap, scene } = customGltf;
+    if (!rigMap.rightHand && !rigMap.leftHand) return;
+
+    const w = buildWeaponMeshes(config.weaponId, config.arcColor);
+    const invScale = 1 / Math.max(0.001, scene.scale.x);
+    w.rightHandGroup.scale.setScalar(invScale);
+    w.leftHandGroup.scale.setScalar(invScale);
+
+    // Offset Mixamo/Avaturn hand bone axis so shields & batons sit cleanly outside forearm (zero torso clip!)
+    if (config.weaponId === 'oscilloscope_shield') {
+      w.leftHandGroup.rotation.set(-Math.PI * 0.4, 0, Math.PI * 0.15);
+      w.leftHandGroup.position.set(0.06 * invScale, 0.08 * invScale, 0.12 * invScale);
+      w.rightHandGroup.rotation.set(-Math.PI * 0.5, 0, 0);
+      w.rightHandGroup.position.set(0, 0.04 * invScale, 0);
+    }
+
+    if (rigMap.rightHand) rigMap.rightHand.bone.add(w.rightHandGroup);
+    if (rigMap.leftHand) rigMap.leftHand.bone.add(w.leftHandGroup);
+
+    return () => {
+      if (rigMap.rightHand) rigMap.rightHand.bone.remove(w.rightHandGroup);
+      if (rigMap.leftHand) rigMap.leftHand.bone.remove(w.leftHandGroup);
+      disposeObject3D(w.rightHandGroup);
+      disposeObject3D(w.leftHandGroup);
+    };
+  }, [customGltf, config.weaponId, config.arcColor]);
+
   // Load optional custom Intro / Special .glb/.fbx animation clips and cross-fade into AnimationMixer
   useEffect(() => {
     if (!customGltf) return;
@@ -199,40 +219,65 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
   useEffect(() => {
     if (!config.customFaceTextureUrl) return;
     let cancelled = false;
+    let loadedTex: THREE.Texture | null = null;
+    const prevMap = rig.faceMaterial.map;
     const loader = new THREE.TextureLoader();
-    loader.load(config.customFaceTextureUrl, (tex) => {
-      if (cancelled) return;
-      tex.colorSpace = THREE.SRGBColorSpace;
-      rig.faceMaterial.map = tex;
-      rig.faceMaterial.needsUpdate = true;
-    });
+    loader.load(
+      config.customFaceTextureUrl,
+      (tex) => {
+        if (cancelled) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        loadedTex = tex;
+        rig.faceMaterial.map = tex;
+        rig.faceMaterial.needsUpdate = true;
+      },
+      undefined,
+      (err) => console.warn('[Fighter3D] Face texture failed:', err)
+    );
     return () => {
       cancelled = true;
+      rig.faceMaterial.map = prevMap;
+      rig.faceMaterial.needsUpdate = true;
+      loadedTex?.dispose();
     };
   }, [config.customFaceTextureUrl, rig]);
 
-  // Custom 3D head .glb mounted to neck/head bone
+  // Custom 3D head .glb mounted to neck/head bone (disposed cleanly on change/unmount)
   useEffect(() => {
     if (!config.customHeadModelUrl) return;
     let cancelled = false;
     let addedHead: THREE.Group | null = null;
     const loader = new GLTFLoader();
-    loader.load(config.customHeadModelUrl, (gltf) => {
-      if (cancelled) return;
-      const headScene = gltf.scene;
-      const box = new THREE.Box3().setFromObject(headScene);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      if (size.y > 0.01) {
-        headScene.scale.setScalar(0.32 / size.y);
-      }
-      rig.headMesh.visible = false;
-      rig.head.add(headScene);
-      addedHead = headScene;
-    });
+    loader.load(
+      config.customHeadModelUrl,
+      (gltf) => {
+        if (cancelled) {
+          disposeObject3D(gltf.scene);
+          return;
+        }
+        const headScene = gltf.scene;
+        const box = new THREE.Box3().setFromObject(headScene);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+        if (size.y > 0.01) {
+          headScene.scale.setScalar(0.32 / size.y);
+        }
+        rig.headMesh.visible = false;
+        rig.head.add(headScene);
+        addedHead = headScene;
+      },
+      undefined,
+      (err) => console.warn('[Fighter3D] Custom head GLB failed:', err)
+    );
     return () => {
       cancelled = true;
-      if (addedHead) rig.head.remove(addedHead);
+      if (addedHead) {
+        rig.head.remove(addedHead);
+        disposeObject3D(addedHead);
+      }
       rig.headMesh.visible = true;
     };
   }, [config.customHeadModelUrl, rig]);

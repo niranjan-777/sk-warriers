@@ -44,6 +44,15 @@ export interface AudioFxSettings {
 
 export type VoiceTrigger = 'select' | 'intro' | 'attack' | 'special' | 'ko';
 
+export type IntroAnimId =
+  | 'aura_walk'
+  | 'mass_step_dance'
+  | 'electric_power_up'
+  | 'thunder_drop'
+  | 'shadow_boxing'
+  | 'dappu_groove'
+  | 'hero_salute';
+
 export type FighterAnimState =
   | 'idle'
   | 'walk'
@@ -55,7 +64,8 @@ export type FighterAnimState =
   | 'special'
   | 'hit'
   | 'ko'
-  | 'victory';
+  | 'victory'
+  | IntroAnimId;
 
 export interface FighterStats {
   speed: number;
@@ -91,6 +101,11 @@ export interface FighterConfig {
   arcColor: string;
   specialEffectId?: SpecialEffectId;
   specialSfxUrl?: string | null;
+  introSongUrl?: string | null;
+  introSongDurationSec?: number;
+  introAnimId?: IntroAnimId;
+  customIntroAnimUrl?: string | null;
+  customSpecialAnimUrl?: string | null;
   audioFx?: AudioFxSettings;
   stats: FighterStats;
   outfit: FighterOutfit;

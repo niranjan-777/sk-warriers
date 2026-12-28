@@ -29,7 +29,6 @@ export interface HumanoidRigMap {
   rightUpLeg?: BoneEntry;
   rightLeg?: BoneEntry;
   rightFoot?: BoneEntry;
-  /** Automatically measured bind-pose arm drop angle (0 = T-pose, ~0.75 = A-pose) */
   leftArmRestDrop: number;
   rightArmRestDrop: number;
   boneCount: number;
@@ -62,27 +61,18 @@ function measureArmDrop(arm?: THREE.Object3D, foreArm?: THREE.Object3D): number 
   arm.getWorldPosition(a);
   foreArm.getWorldPosition(b);
   const dir = b.sub(a).normalize();
-  // Angle downward from horizontal (+X/-X plane): 0 in T-pose, ~0.78 in 45-deg A-pose
   return Math.max(0, Math.atan2(-dir.y, Math.abs(dir.x)));
 }
 
-/**
- * Discovers standard humanoid bones across Mixamo, Avaturn, ReadyPlayerMe,
- * Blender, Tripo, and Meshy rigs, and records exact bind-pose quaternions so
- * procedural fighting animations work cleanly regardless of bone roll axes.
- */
 export function buildHumanoidRigMap(root: THREE.Object3D): HumanoidRigMap | null {
   root.updateMatrixWorld(true);
-
   const bones: THREE.Object3D[] = [];
   root.traverse((obj) => {
     const isBone =
       (obj as THREE.Bone).isBone ||
       obj.type === 'Bone' ||
       /hips|spine|neck|head|arm|forearm|hand|upleg|thigh|leg|calf|foot/i.test(obj.name);
-    if (isBone && obj.name) {
-      bones.push(obj);
-    }
+    if (isBone && obj.name) bones.push(obj);
   });
 
   const find = (...candidates: string[]): THREE.Object3D | undefined => {
@@ -142,9 +132,7 @@ export function buildHumanoidRigMap(root: THREE.Object3D): HumanoidRigMap | null
     rLegObj,
   ].filter(Boolean);
 
-  if (entries.length < 4) {
-    return null;
-  }
+  if (entries.length < 4) return null;
 
   return {
     hips: hipsObj ? makeEntry(hipsObj) : undefined,
@@ -177,12 +165,6 @@ const _tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _tmpCharQ = new THREE.Quaternion();
 const _tmpLocalQ = new THREE.Quaternion();
 
-/**
- * Applies a character-space delta rotation (character facing +Z, +Y up, +X left):
- *  - rx: pitch (spine: +fwd / -back; limbs hanging down: -fwd / +back)
- *  - ry: yaw   (+turn left / -turn right)
- *  - rz: roll  (LeftArm: -down / +up; RightArm: +down / -up)
- */
 function rotateChar(
   entry: BoneEntry | undefined,
   rx: number,
@@ -202,8 +184,8 @@ function rotateChar(
 }
 
 /**
- * Drives real skeletal bone animations (11 fighting states) on any uploaded
- * Mixamo / Avaturn / ReadyPlayerMe / Blender humanoid `.fbx` or `.glb` model!
+ * Energetic, full-body articulated skeletal animation driver covering all
+ * 11 combat states + 7 signature intro dances/aura walks (zero statue sliding!).
  */
 export function updateHumanoidAnimation(
   map: HumanoidRigMap,
@@ -214,183 +196,193 @@ export function updateHumanoidAnimation(
 ) {
   const lambda =
     state === 'hit' || state === 'light_attack' || state === 'dash' || state === 'special'
-      ? 18
-      : 11;
+      ? 20
+      : 12;
   const alpha = 1 - Math.exp(-lambda * Math.min(0.05, dt));
 
-  // How much extra downward Z rotation brings each arm from T/A-pose into athletic guard
   const lBaseDrop = Math.max(0.15, 1.32 - map.leftArmRestDrop);
   const rBaseDrop = Math.max(0.15, 1.32 - map.rightArmRestDrop);
 
-  // Target character-space Euler angles
   let rootYOffset = 0;
   let rootRx = 0;
 
   let hipsRx = 0;
   let hipsRy = 0.25;
+  let hipsRz = 0;
   let spineRx = 0.08;
   let spineRy = -0.15;
-  let headRx = -0.05;
-  let headRy = -0.12;
+  let headRx = -0.04;
+  let headRy = -0.1;
 
-  // Arms in character-space from rest bind pose
-  let lArmX = -0.58;
+  let lArmX = -0.6;
   let lArmZ = -lBaseDrop + 0.14;
   let lForeX = -1.25;
   let lForeY = 0;
 
-  let rArmX = -0.45;
+  let rArmX = -0.48;
   let rArmZ = rBaseDrop - 0.14;
   let rForeX = -1.15;
   let rForeY = 0;
 
-  // Legs
   let lUpX = -0.18;
   let lKneeX = 0.28;
+  let lFootX = 0;
   let rUpX = 0.18;
   let rKneeX = 0.24;
+  let rFootX = 0;
 
   if (state === 'idle') {
-    const b = Math.sin(t * 3.6);
-    rootYOffset = b * 0.018;
-    spineRx = 0.06 + b * 0.03;
-    lArmX = -0.62 + b * 0.07;
-    rArmX = -0.48 - b * 0.07;
-    lForeX = -1.32 + b * 0.05;
-    rForeX = -1.2 - b * 0.05;
-    lUpX = -0.18;
-    lKneeX = 0.26 + b * 0.03;
-    rUpX = 0.18;
-    rKneeX = 0.22 - b * 0.03;
+    // Active bouncing boxer stance — NEVER a stiff statue!
+    const b = Math.sin(t * 5.2);
+    const sway = Math.sin(t * 2.6);
+    rootYOffset = Math.abs(b) * 0.042;
+    hipsRy = 0.26 + sway * 0.09;
+    hipsRz = sway * 0.04;
+    spineRx = 0.08 + b * 0.05;
+    spineRy = -0.18 - sway * 0.08;
+    headRx = -0.05 - b * 0.04;
+    headRy = -0.08 + sway * 0.08;
+    lArmX = -0.78 + b * 0.14;
+    rArmX = -0.62 - b * 0.14;
+    lForeX = -1.42 + b * 0.09;
+    rForeX = -1.32 - b * 0.09;
+    lUpX = -0.26 - b * 0.06;
+    lKneeX = 0.42 + b * 0.09;
+    rUpX = 0.22 + b * 0.05;
+    rKneeX = 0.34 - b * 0.07;
   } else if (state === 'walk') {
-    const w = Math.sin(t * 10.2);
-    rootYOffset = Math.abs(w) * 0.038;
-    hipsRy = w * 0.14;
-    spineRx = 0.14;
-    spineRy = -w * 0.2;
-    lUpX = -w * 0.56;
-    lKneeX = Math.max(0.08, w * 0.58 + 0.18);
-    rUpX = w * 0.56;
-    rKneeX = Math.max(0.08, -w * 0.58 + 0.18);
-    lArmX = w * 0.45 - 0.45;
-    lForeX = -1.15;
-    rArmX = -w * 0.45 - 0.45;
-    rForeX = -1.15;
+    const w = Math.sin(t * 11.5);
+    rootYOffset = Math.abs(w) * 0.055;
+    hipsRy = w * 0.22;
+    spineRx = 0.16;
+    spineRy = -w * 0.28;
+    headRx = -0.1;
+    lUpX = -w * 0.68;
+    lKneeX = Math.max(0.08, w * 0.72 + 0.22);
+    lFootX = w * 0.2;
+    rUpX = w * 0.68;
+    rKneeX = Math.max(0.08, -w * 0.72 + 0.22);
+    rFootX = -w * 0.2;
+    lArmX = w * 0.58 - 0.5;
+    lForeX = -1.18;
+    rArmX = -w * 0.58 - 0.5;
+    rForeX = -1.18;
   } else if (state === 'dash') {
-    const s = Math.sin(t * 18);
-    rootYOffset = -0.04 + Math.abs(s) * 0.04;
+    const s = Math.sin(t * 20);
+    rootYOffset = -0.05 + Math.abs(s) * 0.04;
     hipsRy = 0;
-    spineRx = 0.46;
-    headRx = -0.35;
+    spineRx = 0.52;
+    headRx = -0.38;
     headRy = 0;
-    lArmX = 0.55;
+    lArmX = 0.68;
     lArmZ = -lBaseDrop + 0.08;
-    lForeX = -0.5;
-    rArmX = 0.45;
+    lForeX = -0.4;
+    rArmX = 0.56;
     rArmZ = rBaseDrop - 0.08;
-    rForeX = -0.5;
-    lUpX = -0.68;
-    lKneeX = 0.72;
-    rUpX = 0.55;
-    rKneeX = 0.25;
+    rForeX = -0.4;
+    lUpX = -0.78;
+    lKneeX = 0.85;
+    rUpX = 0.65;
+    rKneeX = 0.28;
   } else if (state === 'jump') {
     rootYOffset = 0.06;
-    hipsRy = 0.1;
-    spineRx = 0.12;
-    lArmX = -1.05;
-    rArmX = -0.95;
-    lForeX = -0.8;
-    rForeX = -0.8;
-    lUpX = -0.78;
-    lKneeX = 1.05;
-    rUpX = -0.32;
-    rKneeX = 0.65;
-  } else if (state === 'block') {
-    rootYOffset = -0.06;
     hipsRy = 0.12;
-    spineRx = 0.18;
-    lArmX = -1.25;
-    lArmZ = -lBaseDrop + 0.35;
-    lForeX = -1.45;
-    lForeY = -0.45;
-    rArmX = -1.22;
-    rArmZ = rBaseDrop - 0.35;
-    rForeX = -1.48;
-    rForeY = 0.45;
-    lUpX = -0.32;
-    lKneeX = 0.52;
-    rUpX = 0.24;
-    rKneeX = 0.38;
+    spineRx = 0.14;
+    lArmX = -1.15;
+    rArmX = -1.0;
+    lForeX = -0.9;
+    rForeX = -0.85;
+    lUpX = -0.85;
+    lKneeX = 1.12;
+    rUpX = -0.38;
+    rKneeX = 0.75;
+  } else if (state === 'block') {
+    rootYOffset = -0.08;
+    hipsRy = 0.12;
+    spineRx = 0.22;
+    headRx = 0.12;
+    lArmX = -1.32;
+    lArmZ = -lBaseDrop + 0.42;
+    lForeX = -1.52;
+    lForeY = -0.5;
+    rArmX = -1.28;
+    rArmZ = rBaseDrop - 0.42;
+    rForeX = -1.55;
+    rForeY = 0.5;
+    lUpX = -0.38;
+    lKneeX = 0.58;
+    rUpX = 0.28;
+    rKneeX = 0.42;
   } else if (state === 'light_attack') {
-    const p = 0.5 + 0.5 * Math.sin(t * 22);
-    hipsRy = -0.25 + p * 0.4;
-    spineRx = 0.16;
-    spineRy = 0.35 + p * 0.3;
-    headRy = -0.28;
-    rArmX = -1.52 - p * 0.16;
-    rArmZ = rBaseDrop - 0.18;
-    rForeX = -0.18 + p * 0.12;
-    lArmX = -0.6;
-    lForeX = -1.5;
-    lUpX = -0.32;
-    lKneeX = 0.4;
-    rUpX = 0.3;
+    const p = 0.5 + 0.5 * Math.sin(t * 24);
+    rootYOffset = -0.02 + p * 0.02;
+    hipsRy = -0.35 + p * 0.62;
+    spineRx = 0.2;
+    spineRy = 0.42 + p * 0.42;
+    headRy = -0.38;
+    rArmX = -1.55 - p * 0.18;
+    rArmZ = rBaseDrop - 0.15;
+    rForeX = -0.08;
+    lArmX = -0.55;
+    lForeX = -1.52;
+    lUpX = -0.4;
+    lKneeX = 0.48;
+    rUpX = 0.36;
     rKneeX = 0.2;
   } else if (state === 'heavy_attack') {
-    const s = Math.sin(t * 14);
-    rootYOffset = -0.04;
-    hipsRy = s * 0.35;
-    spineRx = 0.25;
-    spineRy = s > 0 ? 0.72 : -0.58;
-    headRy = -spineRy * 0.5;
-    rArmX = -1.68 + s * 0.38;
-    rArmZ = rBaseDrop * 0.35;
-    rForeX = -0.25;
-    lArmX = -1.15;
-    lForeX = -0.85;
-    lUpX = -0.46;
-    lKneeX = 0.58;
-    rUpX = 0.42;
-    rKneeX = 0.26;
+    const s = Math.sin(t * 15);
+    rootYOffset = -0.06;
+    hipsRy = s * 0.52;
+    spineRx = 0.28;
+    spineRy = s > 0 ? 0.85 : -0.68;
+    headRy = -spineRy * 0.45;
+    rArmX = -1.72 + s * 0.48;
+    rArmZ = rBaseDrop * 0.28;
+    rForeX = -0.18;
+    lArmX = -1.25;
+    lForeX = -0.8;
+    lUpX = -0.54;
+    lKneeX = 0.68;
+    rUpX = 0.48;
+    rKneeX = 0.28;
   } else if (state === 'special') {
-    // High-voltage "Lab Viva Panic" barrage flurry!
     const f = t * 24;
-    rootYOffset = 0.08 + Math.sin(f * 0.45) * 0.07;
-    hipsRy = Math.sin(f * 0.5) * 0.65;
-    spineRx = 0.2;
-    spineRy = Math.cos(f * 0.5) * 0.4;
-    rArmX = -1.55 + Math.sin(f) * 0.42;
-    rArmZ = rBaseDrop * 0.5;
-    rForeX = -0.25 + Math.cos(f) * 0.2;
-    lArmX = -1.55 + Math.cos(f) * 0.42;
-    lArmZ = -lBaseDrop * 0.5;
-    lForeX = -0.25 + Math.sin(f) * 0.2;
-    lUpX = -0.45;
-    lKneeX = 0.58;
-    rUpX = -0.25;
-    rKneeX = 0.52;
+    rootYOffset = 0.12 + Math.sin(f * 0.45) * 0.08;
+    hipsRy = Math.sin(f * 0.5) * 0.72;
+    spineRx = 0.22;
+    spineRy = Math.cos(f * 0.5) * 0.48;
+    rArmX = -1.62 + Math.sin(f) * 0.48;
+    rArmZ = rBaseDrop * 0.45;
+    rForeX = -0.2 + Math.cos(f) * 0.2;
+    lArmX = -1.62 + Math.cos(f) * 0.48;
+    lArmZ = -lBaseDrop * 0.45;
+    lForeX = -0.2 + Math.sin(f) * 0.2;
+    lUpX = -0.52;
+    lKneeX = 0.66;
+    rUpX = -0.28;
+    rKneeX = 0.58;
   } else if (state === 'hit') {
-    rootYOffset = -0.03;
-    spineRx = -0.42;
-    spineRy = -0.2;
-    headRx = -0.35;
-    lArmX = -0.35;
-    lArmZ = -lBaseDrop + 0.55;
-    lForeX = -0.45;
-    rArmX = -0.25;
-    rArmZ = rBaseDrop - 0.55;
-    rForeX = -0.45;
-    lUpX = -0.15;
-    rUpX = 0.28;
-    rKneeX = 0.35;
+    rootYOffset = -0.04;
+    spineRx = -0.52;
+    spineRy = -0.28;
+    headRx = -0.45;
+    lArmX = -0.3;
+    lArmZ = -lBaseDrop + 0.65;
+    lForeX = -0.42;
+    rArmX = -0.22;
+    rArmZ = rBaseDrop - 0.65;
+    rForeX = -0.42;
+    lUpX = -0.18;
+    rUpX = 0.32;
+    rKneeX = 0.38;
   } else if (state === 'ko') {
     rootYOffset = -0.78;
     rootRx = -Math.PI * 0.48;
     hipsRy = 0;
     spineRx = 0.08;
     spineRy = 0;
-    headRx = 0.15;
-    headRy = 0.2;
+    headRx = 0.18;
+    headRy = 0.25;
     lArmX = -0.15;
     lArmZ = -lBaseDrop + 0.85;
     lForeX = -0.2;
@@ -402,30 +394,150 @@ export function updateHumanoidAnimation(
     rUpX = -0.15;
     rKneeX = 0.4;
   } else if (state === 'victory') {
-    const p = Math.sin(t * 6.5);
-    rootYOffset = Math.abs(p) * 0.035;
-    hipsRy = 0;
+    const p = Math.sin(t * 7.5);
+    rootYOffset = Math.abs(p) * 0.06;
+    hipsRy = Math.sin(t * 3.2) * 0.2;
+    spineRx = -0.08;
+    spineRy = 0.14;
+    headRx = -0.15;
+    rArmX = -2.55 + p * 0.18;
+    rArmZ = rBaseDrop * 0.12;
+    rForeX = -0.28;
+    lArmX = -2.1 - p * 0.2;
+    lArmZ = -lBaseDrop * 0.2;
+    lForeX = -0.45;
+  } else if (state === 'aura_walk') {
+    // Slow swagger hero walk with shoulder roll & power fists
+    const w = Math.sin(t * 6.5);
+    rootYOffset = Math.abs(w) * 0.045;
+    hipsRy = w * 0.26;
+    hipsRz = w * 0.06;
+    spineRx = -0.04;
+    spineRy = -w * 0.22;
+    headRx = 0.05;
+    headRy = -w * 0.1;
+    lUpX = -w * 0.48;
+    lKneeX = Math.max(0.08, w * 0.52 + 0.16);
+    rUpX = w * 0.48;
+    rKneeX = Math.max(0.08, -w * 0.52 + 0.16);
+    lArmX = w * 0.35 - 0.18;
+    lArmZ = -lBaseDrop + 0.28;
+    lForeX = -0.55;
+    rArmX = -w * 0.35 - 0.18;
+    rArmZ = rBaseDrop - 0.28;
+    rForeX = -0.55;
+  } else if (state === 'mass_step_dance') {
+    // Energetic Tollywood mass hook step!
+    const beat = t * 9.8;
+    const bounce = Math.abs(Math.sin(beat));
+    const side = Math.sin(beat * 0.5);
+    rootYOffset = bounce * 0.11;
+    hipsRy = side * 0.35;
+    hipsRz = side * 0.12;
+    spineRx = 0.12 + bounce * 0.08;
+    spineRy = -side * 0.38;
+    headRx = Math.sin(beat) * 0.14;
+    headRy = side * 0.2;
+    lArmX = -1.25 - side * 0.85;
+    lArmZ = -lBaseDrop + 0.48;
+    lForeX = -0.95 + Math.cos(beat) * 0.55;
+    rArmX = -1.25 + side * 0.85;
+    rArmZ = rBaseDrop - 0.48;
+    rForeX = -0.95 - Math.cos(beat) * 0.55;
+    lUpX = -0.35 - Math.max(0, side) * 0.48;
+    lKneeX = 0.48 + bounce * 0.35;
+    rUpX = -0.35 - Math.max(0, -side) * 0.48;
+    rKneeX = 0.48 + bounce * 0.35;
+  } else if (state === 'electric_power_up') {
+    // Power crouch -> explosive chest-out sky charge!
+    const phase = (t % 2.4) / 2.4;
+    const charge = phase < 0.55 ? 1 : 0;
+    const shake = charge ? Math.sin(t * 42) * 0.04 : 0;
+    rootYOffset = charge ? -0.14 + shake : 0.06;
+    spineRx = charge ? 0.32 : -0.28;
+    headRx = charge ? 0.2 : -0.4;
+    lArmX = charge ? -1.1 : -2.25;
+    lArmZ = -lBaseDrop + (charge ? 0.35 : 0.85);
+    lForeX = charge ? -1.35 : -0.35;
+    rArmX = charge ? -1.1 : -2.25;
+    rArmZ = rBaseDrop - (charge ? 0.35 : 0.85);
+    rForeX = charge ? -1.35 : -0.35;
+    lUpX = charge ? -0.58 : -0.12;
+    lKneeX = charge ? 0.82 : 0.16;
+    rUpX = charge ? -0.58 : 0.12;
+    rKneeX = charge ? 0.82 : 0.16;
+  } else if (state === 'thunder_drop') {
+    // Dramatic aerial drop crouch slam into superhero stand!
+    const cyc = (t % 2.6) / 2.6;
+    const slam = cyc > 0.35 && cyc < 0.72;
+    rootYOffset = cyc < 0.35 ? 0.38 * Math.sin((cyc / 0.35) * Math.PI) : slam ? -0.22 : 0;
+    spineRx = slam ? 0.48 : -0.05;
+    rArmX = slam ? -1.45 : -0.7;
+    rArmZ = rBaseDrop * 0.25;
+    rForeX = slam ? -0.15 : -1.15;
+    lArmX = slam ? 0.45 : -0.8;
+    lArmZ = -lBaseDrop + 0.35;
+    lForeX = slam ? -0.45 : -1.3;
+    lUpX = slam ? -0.75 : -0.22;
+    lKneeX = slam ? 1.1 : 0.34;
+    rUpX = slam ? 0.35 : 0.22;
+    rKneeX = slam ? 0.5 : 0.3;
+  } else if (state === 'shadow_boxing') {
+    // Crisp jab-cross-uppercut-slip combination
+    const step = Math.floor(t * 3.8) % 4;
+    const f = (t * 3.8) % 1;
+    const punch = Math.sin(f * Math.PI);
+    rootYOffset = Math.abs(Math.sin(t * 7.6)) * 0.04;
+    hipsRy = step % 2 === 0 ? -0.35 * punch : 0.35 * punch;
+    spineRy = step % 2 === 0 ? 0.55 * punch : -0.55 * punch;
+    spineRx = 0.16;
+    lArmX = step === 0 || step === 2 ? -1.58 * punch - 0.55 * (1 - punch) : -0.75;
+    lForeX = step === 0 ? -0.15 : step === 2 ? -0.85 : -1.4;
+    rArmX = step === 1 || step === 3 ? -1.62 * punch - 0.55 * (1 - punch) : -0.7;
+    rForeX = step === 1 ? -0.15 : step === 3 ? -0.85 : -1.35;
+    lUpX = -0.32;
+    lKneeX = 0.44;
+    rUpX = 0.24;
+    rKneeX = 0.36;
+  } else if (state === 'dappu_groove') {
+    // Telugu dappu beat shoulder pop + clapping hype!
+    const beat = t * 11.2;
+    const pop = Math.sin(beat);
+    rootYOffset = Math.abs(pop) * 0.075;
+    hipsRz = Math.sin(beat * 0.5) * 0.14;
+    spineRy = pop * 0.32;
+    spineRx = 0.14;
+    headRx = pop * 0.18;
+    lArmX = -1.1 + pop * 0.3;
+    lArmZ = -lBaseDrop + 0.52;
+    lForeX = -1.1 - Math.abs(pop) * 0.35;
+    rArmX = -1.1 - pop * 0.3;
+    rArmZ = rBaseDrop - 0.52;
+    rForeX = -1.1 - Math.abs(pop) * 0.35;
+    lUpX = -0.24;
+    lKneeX = 0.36 + Math.abs(pop) * 0.24;
+    rUpX = 0.24;
+    rKneeX = 0.36 + Math.abs(pop) * 0.24;
+  } else if (state === 'hero_salute') {
+    const p = Math.sin(t * 2.4);
+    rootYOffset = Math.abs(Math.sin(t * 3.0)) * 0.025;
+    hipsRy = p * 0.22;
     spineRx = -0.06;
-    spineRy = 0.12;
-    headRx = -0.12;
-    headRy = 0;
-    // Raise right fist straight up in victory!
-    rArmX = -2.45 + p * 0.12;
-    rArmZ = rBaseDrop * 0.18;
-    rForeX = -0.32;
-    // Left arm on hip/guard
-    lArmX = -0.5;
-    lArmZ = -lBaseDrop + 0.38;
+    headRy = -p * 0.25;
+    headRx = -0.08 + Math.sin(t * 4.8) * 0.08;
+    rArmX = -2.25 + p * 0.12;
+    rArmZ = rBaseDrop * 0.25;
+    rForeX = -0.45;
+    lArmX = -0.35;
+    lArmZ = -lBaseDrop + 0.32;
     lForeX = -1.2;
   }
 
-  // Smoothly apply root tilt & vertical bob
   sceneRoot.rotation.x = THREE.MathUtils.lerp(sceneRoot.rotation.x, rootRx, alpha);
   const baseRootY = sceneRoot.userData.baseRootY ?? 0;
   sceneRoot.position.y = THREE.MathUtils.lerp(sceneRoot.position.y, baseRootY + rootYOffset, alpha);
 
-  // Apply character-space bone rotations top-down
-  rotateChar(map.hips, hipsRx, hipsRy, 0, alpha);
+  rotateChar(map.hips, hipsRx, hipsRy, hipsRz, alpha);
   rotateChar(map.spine, spineRx * 0.55, spineRy * 0.5, 0, alpha);
   rotateChar(map.chest, spineRx * 0.55, spineRy * 0.6, 0, alpha);
   rotateChar(map.neck, headRx * 0.4, headRy * 0.4, 0, alpha);
@@ -438,6 +550,8 @@ export function updateHumanoidAnimation(
 
   rotateChar(map.leftUpLeg, lUpX, 0, 0, alpha);
   rotateChar(map.leftLeg, lKneeX, 0, 0, alpha);
+  rotateChar(map.leftFoot, lFootX, 0, 0, alpha);
   rotateChar(map.rightUpLeg, rUpX, 0, 0, alpha);
   rotateChar(map.rightLeg, rKneeX, 0, 0, alpha);
+  rotateChar(map.rightFoot, rFootX, 0, 0, alpha);
 }

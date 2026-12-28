@@ -14,6 +14,7 @@ import { getSocket } from './net/socket';
 import {
   AiDifficulty,
   CombatEvent,
+  FighterAnimState,
   FighterConfig,
   GameConfig,
   PlayerInput,
@@ -60,6 +61,8 @@ function GameShell() {
   const [incomingEvents, setIncomingEvents] = useState<CombatEvent[]>([]);
   const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
   const [impactFlash, setImpactFlash] = useState<0 | 1 | 2>(0); // 0 none, 1 light, 2 heavy
+  const [spotlightFighterId, setSpotlightFighterId] = useState<string | undefined>(undefined);
+  const [spotlightAnim, setSpotlightAnim] = useState<FighterAnimState>('aura_walk');
 
   const inputRef = useRef<PlayerInput>({ ...EMPTY_INPUT });
   const seqRef = useRef(0);
@@ -109,11 +112,12 @@ function GameShell() {
             .filter(Boolean)
         ) as string[];
         const sfxUrls = data.fighters.map((f) => f.specialSfxUrl).filter(Boolean) as string[];
+        const introUrls = data.fighters.map((f) => f.introSongUrl).filter(Boolean) as string[];
         const modelUrls = Array.from(
           new Set(data.fighters.map((f) => f.customModelUrl).filter(Boolean) as string[])
         );
         await Promise.allSettled([
-          ...[...audioUrls, ...sfxUrls].slice(0, 16).map((u) => audioEngine.preloadClip(u)),
+          ...[...audioUrls, ...sfxUrls, ...introUrls].slice(0, 20).map((u) => audioEngine.preloadClip(u)),
           ...modelUrls.slice(0, 4).map((u) => loadAndPinModel(u)),
         ]);
         setPreloadPct(90);
@@ -590,7 +594,10 @@ function GameShell() {
           roomStateRef={roomRef}
           mySlot={mySlot}
           quality={quality}
-          lobbyShowcase={!roomState || roomState.phase === 'lobby'}
+          lobbyShowcase={!roomState}
+          spotlightHero={Boolean(roomState && roomState.phase === 'lobby')}
+          spotlightFighterId={spotlightFighterId}
+          spotlightAnim={spotlightAnim}
           stageIdOverride={roomState?.stageId}
           incomingEvents={incomingEvents}
           onImpactFlash={triggerImpactFlash}
@@ -642,6 +649,10 @@ function GameShell() {
           onSelectFighter={handleSelectFighter}
           onSelectStage={handleSelectStage}
           onSetAiConfig={handleSetAiConfig}
+          onSpotlightChange={(fid, anim) => {
+            setSpotlightFighterId(fid);
+            setSpotlightAnim(anim);
+          }}
           onToggleReady={handleToggleReady}
           onLeaveRoom={handleExitRoom}
         />

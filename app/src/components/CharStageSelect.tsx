@@ -1,6 +1,27 @@
-import React, { useState } from 'react';
-import { Bot, Check, Copy, LogOut, Share2, Swords, Volume2, VolumeX, Zap } from 'lucide-react';
-import { AiDifficulty, FighterConfig, GameConfig, RoomStateSnapshot, StageId } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Bot,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  FastForward,
+  LogOut,
+  Share2,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { audioEngine } from '../audio/audioEngine';
+import { INTRO_ANIM_PRESETS } from '../game/introAnims';
+import {
+  AiDifficulty,
+  FighterAnimState,
+  FighterConfig,
+  GameConfig,
+  RoomStateSnapshot,
+  StageId,
+} from '../types';
 
 interface CharStageSelectProps {
   config: GameConfig;
@@ -13,10 +34,18 @@ interface CharStageSelectProps {
   onSelectFighter: (fighterId: string) => void;
   onSelectStage: (stageId: StageId) => void;
   onSetAiConfig?: (opts: { difficulty?: AiDifficulty; aiFighterId?: string }) => void;
+  onSpotlightChange?: (fighterId: string, anim: FighterAnimState) => void;
   onToggleReady: (ready: boolean) => void;
   onLeaveRoom: () => void;
 }
 
+/**
+ * Swipeable Slide-In 3D Character Select Lobby:
+ * - Hero 3D fighter stands on a dramatic spotlight pedestal on the left/center
+ * - Swiping or tapping arrows slides between fighters, triggering each fighter's
+ *   signature dance/aura-walk animation AND up to 5-second intro song (.mp3)
+ * - Includes an instant "Skip Intro" button to stop song & preview straight away
+ */
 export const CharStageSelect: React.FC<CharStageSelectProps> = ({
   config,
   fighters,
@@ -28,20 +57,90 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
   onSelectFighter,
   onSelectStage,
   onSetAiConfig,
+  onSpotlightChange,
   onToggleReady,
   onLeaveRoom,
 }) => {
   const [copied, setCopied] = useState(false);
   const [pickTarget, setPickTarget] = useState<'player' | 'cpu'>('player');
+  const [introPlaying, setIntroPlaying] = useState(false);
+  const [activeAnim, setActiveAnim] = useState<FighterAnimState>('aura_walk');
+  const touchStartX = useRef<number | null>(null);
+  const introTimerRef = useRef<number | null>(null);
 
   const me = roomState.players[mySlot];
   const opp = roomState.players[(1 - mySlot) as 0 | 1];
-  const inviteUrl = `${window.location.origin}/?room=${roomState.roomCode}`;
+  const activeSlotFighterId =
+    roomState.isAiMode && pickTarget === 'cpu' ? opp?.fighterId : me?.fighterId;
+  const activeIdx = Math.max(
+    0,
+    fighters.findIndex((f) => f.id === activeSlotFighterId)
+  );
+  const activeFighter = fighters[activeIdx] || fighters[0];
 
+  const triggerShowcase = (fighter: FighterConfig, overrideAnim?: FighterAnimState) => {
+    const anim = overrideAnim || fighter.introAnimId || 'aura_walk';
+    setActiveAnim(anim);
+    onSpotlightChange?.(fighter.id, anim);
+    if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
+
+    if (fighter.introSongUrl) {
+      const dur = Math.max(2, Math.min(10, fighter.introSongDurationSec ?? 5));
+      setIntroPlaying(true);
+      audioEngine.playIntroSong(fighter.introSongUrl, dur, fighter.audioFx);
+      introTimerRef.current = window.setTimeout(() => {
+        setIntroPlaying(false);
+      }, dur * 1000);
+    } else {
+      audioEngine.stopIntroSong();
+      setIntroPlaying(true);
+      audioEngine.playFighterVoice(fighter, 'intro');
+      introTimerRef.current = window.setTimeout(() => setIntroPlaying(false), 2600);
+    }
+  };
+
+  const skipIntro = () => {
+    audioEngine.stopIntroSong();
+    if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
+    setIntroPlaying(false);
+    setActiveAnim('idle');
+    if (activeFighter) onSpotlightChange?.(activeFighter.id, 'idle');
+  };
+
+  useEffect(() => {
+    if (activeFighter) {
+      onSpotlightChange?.(activeFighter.id, activeFighter.introAnimId || 'aura_walk');
+    }
+    return () => {
+      audioEngine.stopIntroSong();
+      if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
+    };
+  }, [activeFighter?.id]);
+
+  const stepCarousel = (delta: number) => {
+    if (fighters.length <= 1) return;
+    const lockedId = roomState.isAiMode && pickTarget === 'cpu' ? me?.fighterId : opp?.fighterId;
+    let nextIdx = (activeIdx + delta + fighters.length) % fighters.length;
+    let safety = 0;
+    while (fighters[nextIdx]?.id === lockedId && safety < fighters.length) {
+      nextIdx = (nextIdx + delta + fighters.length) % fighters.length;
+      safety++;
+    }
+    const chosen = fighters[nextIdx];
+    if (!chosen || chosen.id === lockedId) return;
+    if (roomState.isAiMode && pickTarget === 'cpu') {
+      onSetAiConfig?.({ aiFighterId: chosen.id });
+    } else {
+      onSelectFighter(chosen.id);
+    }
+    triggerShowcase(chosen);
+  };
+
+  const inviteUrl = `${window.location.origin}/?room=${roomState.roomCode}`;
   const copyInvite = async () => {
     try {
       await navigator.clipboard.writeText(
-        `⚡ Challenge me on ${config.gameTitle} (${config.collegeName})! Room Code: ${roomState.roomCode} — ${inviteUrl}`
+        `⚡ Challenge me on ${config.gameTitle} (${config.collegeName})! Room: ${roomState.roomCode} — ${inviteUrl}`
       );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
@@ -49,153 +148,229 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
       setCopied(false);
     }
   };
-
   const shareWhatsapp = () => {
     const msg = encodeURIComponent(
-      `Orey! ${config.gameTitle} (${config.collegeName}) 1v1 ki ra! Room Code: *${roomState.roomCode}*\nJoin here: ${inviteUrl}`
+      `Orey! ${config.gameTitle} (${config.collegeName}) 1v1 ki ra! Room Code: *${roomState.roomCode}*\nJoin: ${inviteUrl}`
     );
     window.open(`https://wa.me/?text=${msg}`, '_blank', 'noopener,noreferrer');
   };
 
+  const weapon = config.weapons.find((w) => w.id === activeFighter?.weaponId);
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between bg-gradient-to-b from-[#050b14]/82 via-transparent to-[#050b14]/92 p-3 sm:p-4">
-      {/* Top Room Code & Actions */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-2">
+    <div
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between bg-gradient-to-r from-transparent via-[#050b14]/25 to-[#050b14]/92 p-2.5 sm:p-4"
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+        touchStartX.current = null;
+        if (Math.abs(dx) > 48) stepCarousel(dx < 0 ? 1 : -1);
+      }}
+    >
+      {/* Top Bar */}
+      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-1.5">
         {roomState.isAiMode ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-purple-400/50 bg-slate-950/85 px-3 py-1.5 backdrop-blur-md">
-            <Bot className="h-4 w-4 text-fuchsia-300" />
-            <span className="font-display text-sm font-bold uppercase tracking-wider text-fuchsia-200">
-              VS Computer
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-purple-400/50 bg-slate-950/85 px-2.5 py-1 backdrop-blur-md">
+            <Bot className="h-3.5 w-3.5 text-fuchsia-300" />
+            <span className="font-display text-xs font-bold uppercase text-fuchsia-200 sm:text-sm">
+              VS CPU
             </span>
-            <div className="ml-1 flex gap-1">
-              {(['easy', 'medium', 'hard'] as AiDifficulty[]).map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => onSetAiConfig?.({ difficulty: d })}
-                  className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase transition ${
-                    roomState.aiDifficulty === d
-                      ? 'bg-fuchsia-400 text-slate-950'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
-            </div>
-            <div className="ml-2 flex gap-1 border-l border-slate-700 pl-2">
+            {(['easy', 'medium', 'hard'] as AiDifficulty[]).map((d) => (
               <button
+                key={d}
                 type="button"
-                onClick={() => setPickTarget('player')}
-                className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
-                  pickTarget === 'player'
-                    ? 'bg-cyan-400 text-slate-950'
+                onClick={() => onSetAiConfig?.({ difficulty: d })}
+                className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                  roomState.aiDifficulty === d
+                    ? 'bg-fuchsia-400 text-slate-950'
                     : 'bg-slate-800 text-slate-300'
                 }`}
               >
-                Pick You
+                {d}
               </button>
-              <button
-                type="button"
-                onClick={() => setPickTarget('cpu')}
-                className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
-                  pickTarget === 'cpu'
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                Pick CPU
-              </button>
-            </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setPickTarget(pickTarget === 'player' ? 'cpu' : 'player')}
+              className={`ml-1 rounded px-2 py-0.5 text-[9px] font-bold uppercase ${
+                pickTarget === 'player' ? 'bg-cyan-400 text-slate-950' : 'bg-amber-400 text-slate-950'
+              }`}
+            >
+              {pickTarget === 'player' ? 'Picking: YOU' : 'Picking: CPU'}
+            </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-slate-950/80 px-3 py-1.5 backdrop-blur-md">
-            <span className="font-hud text-[10px] uppercase tracking-widest text-slate-400">
-              Room
-            </span>
-            <span className="font-display text-xl font-bold tracking-[0.22em] text-amber-300">
+          <div className="flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-slate-950/82 px-2.5 py-1 backdrop-blur-md">
+            <span className="font-hud text-[9px] uppercase text-slate-400">Room</span>
+            <span className="font-display text-base font-bold tracking-[0.2em] text-amber-300 sm:text-lg">
               {roomState.roomCode}
             </span>
             <button
               type="button"
               onClick={copyInvite}
-              className="ml-1 flex items-center gap-1 rounded-lg bg-cyan-500/20 px-2 py-1 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/35"
+              className="flex items-center gap-1 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied!' : 'Copy Invite Link'}
+              {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+              {copied ? 'Copied' : 'Copy'}
             </button>
             <button
               type="button"
               onClick={shareWhatsapp}
-              className="flex items-center gap-1 rounded-lg bg-emerald-500/20 px-2 py-1 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/35"
+              className="flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"
             >
-              <Share2 className="h-3.5 w-3.5" />
-              WhatsApp
+              <Share2 className="h-3 w-3" />
+              WA
             </button>
           </div>
         )}
 
-        {/* Live Matchup Score */}
-        <div className="hidden items-center gap-3 rounded-xl border border-slate-700/80 bg-slate-950/80 px-4 py-1.5 font-hud text-sm font-bold backdrop-blur-md md:flex">
-          <span className="text-cyan-300">
-            {roomState.players[0]?.nickname || 'P1'}: {roomState.players[0]?.score ?? 0}
-          </span>
-          <span className="text-slate-500">—</span>
-          <span className="text-amber-300">
-            {roomState.players[1]?.nickname || 'Waiting...'}: {roomState.players[1]?.score ?? 0}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold">
+        <div className="flex items-center gap-1.5">
+          {introPlaying && (
+            <button
+              type="button"
+              onClick={skipIntro}
+              className="flex items-center gap-1 rounded-full border border-amber-300 bg-amber-400/25 px-2.5 py-1 text-[10px] font-bold uppercase text-amber-200 backdrop-blur-md hover:bg-amber-400/40"
+            >
+              <FastForward className="h-3 w-3" />
+              Skip Intro
+            </button>
+          )}
+          <div className="flex items-center gap-1 rounded-full border border-slate-700 bg-slate-950/80 px-2 py-0.5 text-[10px]">
             <span
               className={`h-2 w-2 rounded-full ${
                 pingMs <= 75 ? 'bg-emerald-400' : pingMs <= 160 ? 'bg-amber-400' : 'bg-red-500'
               }`}
             />
-            {pingMs} ms
+            {pingMs}ms
           </div>
           <button
             type="button"
             onClick={onToggleMute}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-950/80 text-slate-200 hover:border-cyan-400"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-slate-700 bg-slate-950/80 text-slate-200"
           >
-            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
           </button>
           <button
             type="button"
-            onClick={onLeaveRoom}
-            className="flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/15 px-2.5 py-1.5 text-xs font-bold text-red-200 hover:bg-red-500/30"
+            onClick={() => {
+              audioEngine.stopIntroSong();
+              onLeaveRoom();
+            }}
+            className="flex items-center gap-1 rounded-lg border border-red-500/40 bg-red-500/20 px-2 py-1 text-[10px] font-bold text-red-200"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Exit Room
+            <LogOut className="h-3 w-3" />
+            Exit
           </button>
         </div>
       </div>
 
-      {/* Opponent Connection Status Badge */}
-      <div className="flex items-center justify-center">
-        {!opp ? (
-          <div className="rounded-full border border-amber-400/50 bg-slate-950/80 px-5 py-1.5 font-hud text-xs font-bold uppercase tracking-widest text-amber-300 shadow-lg backdrop-blur-md">
-            Waiting for opponent to join room {roomState.roomCode}...
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 rounded-full border border-emerald-400/40 bg-slate-950/75 px-4 py-1 font-hud text-xs font-bold uppercase tracking-wider backdrop-blur-md">
-            <span className={me?.ready ? 'text-emerald-300' : 'text-cyan-200'}>
-              You: {me?.ready ? 'READY' : 'SELECTING'}
-            </span>
-            <Swords className="h-3.5 w-3.5 text-amber-400" />
-            <span className={opp.ready ? 'text-emerald-300' : 'text-amber-200'}>
-              {opp.nickname}: {opp.ready ? 'READY' : 'SELECTING'}
-            </span>
+      {/* Middle: Left Hero 3D Spotlight Controls + Right Side Fighter Showcase Card */}
+      <div className="flex flex-1 items-center justify-between gap-2 py-1">
+        {/* Left/Center Swipe Arrows hugging the 3D spotlight hero */}
+        <div className="pointer-events-auto flex items-center gap-2 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => stepCarousel(-1)}
+            aria-label="Previous Fighter"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/50 bg-slate-950/75 text-cyan-200 backdrop-blur-md active:scale-90"
+          >
+            <ChevronLeft className="h-6 w-6" />
+          </button>
+          <button
+            type="button"
+            onClick={() => stepCarousel(1)}
+            aria-label="Next Fighter"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/50 bg-slate-950/75 text-cyan-200 backdrop-blur-md active:scale-90"
+          >
+            <ChevronRight className="h-6 w-6" />
+          </button>
+        </div>
+
+        {/* Right Side Fighter Info Card */}
+        {activeFighter && (
+          <div className="pointer-events-auto flex w-[52%] max-w-[330px] flex-col gap-2 rounded-2xl border border-cyan-400/35 bg-slate-950/82 p-2.5 shadow-2xl backdrop-blur-xl sm:p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate font-display text-xl font-bold uppercase leading-tight text-white sm:text-3xl">
+                  {activeFighter.name}
+                </div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                  {activeFighter.dept} • {weapon?.shortLabel || activeFighter.weaponId}
+                </div>
+              </div>
+              <span
+                className="mt-1 h-4 w-4 shrink-0 rounded-full border border-white/70"
+                style={{ backgroundColor: activeFighter.arcColor }}
+              />
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-3 gap-1.5 text-[9px] font-bold uppercase text-slate-300">
+              {[
+                ['SPD', activeFighter.stats.speed, 'bg-cyan-400'],
+                ['PWR', activeFighter.stats.power, 'bg-orange-400'],
+                ['VLT', activeFighter.stats.voltage, 'bg-yellow-300'],
+              ].map(([lbl, val, cls]) => (
+                <div key={String(lbl)}>
+                  <div className="flex justify-between">
+                    <span>{lbl}</span>
+                    <span>{val}</span>
+                  </div>
+                  <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className={`h-full ${String(cls)}`}
+                      style={{ width: `${Number(val)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Dance / Aura Walk Live Preview Pills */}
+            <div className="flex gap-1 overflow-x-auto pb-0.5">
+              {INTRO_ANIM_PRESETS.slice(0, 5).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => triggerShowcase(activeFighter, p.id)}
+                  className={`shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase transition ${
+                    activeAnim === p.id
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'border border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-400'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+
+            {/* Ready / Fight Trigger */}
+            <button
+              type="button"
+              disabled={!opp}
+              onClick={() => {
+                audioEngine.stopIntroSong();
+                onToggleReady(!me?.ready);
+              }}
+              className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5 font-display text-lg font-bold uppercase tracking-wider transition active:scale-95 disabled:opacity-45 ${
+                me?.ready
+                  ? 'border-2 border-emerald-300 bg-emerald-500/30 text-emerald-200'
+                  : 'volt-ready-glow bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 text-slate-950'
+              }`}
+            >
+              <Zap className="h-5 w-5" />
+              {!opp ? 'Waiting for P2...' : me?.ready ? 'READY!' : 'FIGHT!'}
+            </button>
           </div>
         )}
       </div>
 
-      {/* Bottom Compact Character + Stage Picker */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-5xl flex-col gap-2">
-        {/* Stage Switcher */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
+      {/* Bottom Stage Strip & Opponent Badge */}
+      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-1.5">
+        <div className="flex gap-1 overflow-x-auto">
           {config.stages.map((st) => {
             const active = roomState.stageId === st.id;
             return (
@@ -203,10 +378,10 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
                 key={st.id}
                 type="button"
                 onClick={() => onSelectStage(st.id)}
-                className={`rounded-lg border px-3 py-1 font-hud text-[11px] font-bold uppercase tracking-wider transition backdrop-blur-md ${
+                className={`shrink-0 rounded-lg border px-2.5 py-1 font-hud text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
                   active
-                    ? 'border-amber-300 bg-amber-400/25 text-amber-200 shadow-[0_0_14px_rgba(250,204,21,0.3)]'
-                    : 'border-slate-700 bg-slate-950/75 text-slate-300 hover:border-cyan-400/60'
+                    ? 'border-amber-300 bg-amber-400/25 text-amber-200'
+                    : 'border-slate-700 bg-slate-950/75 text-slate-300'
                 }`}
               >
                 {st.name}
@@ -214,93 +389,14 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
             );
           })}
         </div>
-
-        {/* Fighters + Ready Trigger */}
-        <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
-          <div className="flex flex-1 gap-2">
-            {fighters.map((f) => {
-              const selected = me?.fighterId === f.id;
-              const oppSelected = opp?.fighterId === f.id;
-              const lockedForPick =
-                roomState.isAiMode && pickTarget === 'cpu' ? selected : oppSelected;
-              const weapon = config.weapons.find((w) => w.id === f.weaponId);
-              return (
-                <button
-                  key={f.id}
-                  type="button"
-                  disabled={lockedForPick}
-                  onClick={() => {
-                    if (lockedForPick) return;
-                    if (roomState.isAiMode && pickTarget === 'cpu') {
-                      onSetAiConfig?.({ aiFighterId: f.id });
-                    } else {
-                      onSelectFighter(f.id);
-                    }
-                  }}
-                  className={`flex min-w-[116px] flex-1 flex-col rounded-xl border p-1.5 text-left transition backdrop-blur-md sm:min-w-[140px] sm:p-2 ${
-                    selected
-                      ? 'border-cyan-300 bg-cyan-500/20 shadow-[0_0_20px_rgba(34,211,238,0.35)]'
-                      : oppSelected
-                        ? 'border-amber-300/60 bg-amber-500/15'
-                        : 'border-slate-700/90 bg-slate-950/75 hover:border-slate-500'
-                  } ${lockedForPick ? 'cursor-not-allowed opacity-55' : ''}`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate font-display text-sm font-bold uppercase text-white">
-                      {f.name}
-                    </span>
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full border border-white/50"
-                      style={{ backgroundColor: f.arcColor }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[10px] text-slate-300">
-                    <span className="truncate">{f.dept}</span>
-                    <span className="uppercase text-amber-300">{f.gender === 'female' ? 'F' : 'M'}</span>
-                  </div>
-                  <div className="mt-1 truncate text-[10px] font-semibold text-cyan-200">
-                    {weapon?.shortLabel || f.weaponId}
-                  </div>
-                  {/* Stat mini-bars */}
-                  <div className="mt-1.5 grid grid-cols-3 gap-1">
-                    {[
-                      ['SPD', f.stats.speed, 'bg-cyan-400'],
-                      ['PWR', f.stats.power, 'bg-orange-400'],
-                      ['VLT', f.stats.voltage, 'bg-yellow-300'],
-                    ].map(([lbl, val, cls]) => (
-                      <div key={String(lbl)}>
-                        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-800">
-                          <div
-                            className={`h-full ${String(cls)}`}
-                            style={{ width: `${Number(val)}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {oppSelected && (
-                    <span className="mt-1 inline-block w-fit rounded bg-amber-400 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-slate-950">
-                      {roomState.isAiMode ? 'CPU • LOCKED' : 'P2 • LOCKED'}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            disabled={!opp}
-            onClick={() => onToggleReady(!me?.ready)}
-            className={`flex min-w-[130px] shrink-0 flex-col items-center justify-center rounded-xl px-4 py-2 font-display text-lg font-bold uppercase tracking-wider transition active:scale-95 disabled:opacity-40 ${
-              me?.ready
-                ? 'border-2 border-emerald-300 bg-emerald-500/30 text-emerald-200'
-                : 'volt-ready-glow bg-gradient-to-br from-cyan-400 via-sky-400 to-amber-400 text-slate-950'
-            }`}
-          >
-            <Zap className="mb-0.5 h-5 w-5" />
-            {me?.ready ? 'READY!' : 'FIGHT!'}
-          </button>
+        <div className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
+          VS:{' '}
+          <span className="text-amber-300">
+            {fighters.find((f) => f.id === opp?.fighterId)?.name || 'Waiting...'}
+          </span>
+          <span className="ml-2 text-slate-500">
+            ({activeIdx + 1}/{fighters.length} • Swipe)
+          </span>
         </div>
       </div>
     </div>

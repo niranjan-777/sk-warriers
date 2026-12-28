@@ -388,6 +388,47 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         </group>
       )}
 
+      {/* Full-Screen Sky-to-Ground Multi-Branch Thunder Bolt (every 440V Special & KO!) */}
+      {(eff || burst.isKO) && (
+        <group position={[eff === 'blackout_tesla_cage' ? tx * 0.5 : 0, -burst.y, 0]}>
+          {/* Blinding vertical plasma core shaft crashing from sky */}
+          <mesh position={[0, 4.2, 0]} geometry={SHARED_GEO.cyl} scale={[0.24 * fade + 0.05, 8.8, 0.24 * fade + 0.05]}>
+            <meshBasicMaterial
+              color="#ffffff"
+              transparent
+              opacity={Math.min(1, fade * 1.4)}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh position={[0, 4.2, 0]} geometry={SHARED_GEO.cyl} scale={[0.62 * fade + 0.1, 8.8, 0.62 * fade + 0.1]}>
+            <meshBasicMaterial
+              color={color}
+              transparent
+              opacity={fade * 0.72}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
+          {/* Scorched electric ground blast ring */}
+          <mesh
+            rotation={[-Math.PI / 2, 0, 0]}
+            position={[0, 0.09, 0]}
+            geometry={SHARED_GEO.ring}
+            scale={0.8 + progress * 6.8}
+          >
+            <meshBasicMaterial
+              color="#ffffff"
+              side={THREE.DoubleSide}
+              transparent
+              opacity={fade}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      )}
+
       {/* Realistic bright white-gold punch impact hit-flare + crossed light streaks (pooled geometries) */}
       <mesh
         geometry={SHARED_GEO.sphere}

@@ -227,12 +227,23 @@ app.post('/api/admin/fighters', requireAdmin, (req, res) => {
     }
     const validWeapons = new Set(['pipe_wrench', 'soldering_iron', 'multimeter_whip', 'tesla_gauntlets', 'oscilloscope_shield']);
     const validEffects = new Set(SPECIAL_EFFECTS.map((e) => e.id));
+    const validIntroAnims = new Set([
+      'aura_walk',
+      'mass_step_dance',
+      'electric_power_up',
+      'thunder_drop',
+      'shadow_boxing',
+      'dappu_groove',
+      'hero_salute',
+    ]);
     f.name = f.name.trim().slice(0, 28);
     f.shortName = (f.shortName?.trim() || f.name.split(/\s+/)[0]).toUpperCase().slice(0, 12);
     f.dept = (f.dept?.trim() || 'SKUCET').slice(0, 24);
     f.gender = f.gender === 'female' ? 'female' : 'male';
     f.weaponId = validWeapons.has(f.weaponId) ? f.weaponId : 'tesla_gauntlets';
     f.specialEffectId = f.specialEffectId && validEffects.has(f.specialEffectId) ? f.specialEffectId : 'lightning_storm';
+    f.introAnimId = f.introAnimId && validIntroAnims.has(f.introAnimId) ? f.introAnimId : 'aura_walk';
+    f.introSongDurationSec = clampNum(f.introSongDurationSec, 2, 10, 5);
     f.arcColor = isHexColor(f.arcColor, '#22d3ee');
     f.stats = {
       speed: clampNum(f.stats?.speed, 30, 100, 80),

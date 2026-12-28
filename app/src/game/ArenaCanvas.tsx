@@ -58,6 +58,9 @@ interface ArenaCanvasProps {
   quality: QualityPreset;
   stageIdOverride?: StageId;
   lobbyShowcase?: boolean;
+  spotlightHero?: boolean;
+  spotlightFighterId?: string;
+  spotlightAnim?: import('../types').FighterAnimState;
   onSceneReady?: () => void;
   onImpactFlash?: (heavy: boolean) => void;
   onAutoDowngrade?: () => void;
@@ -73,6 +76,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   quality,
   stageIdOverride,
   lobbyShowcase = false,
+  spotlightHero = false,
+  spotlightFighterId,
+  spotlightAnim,
   onSceneReady,
   onImpactFlash,
   onAutoDowngrade,
@@ -80,6 +86,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 }) => {
   const shakeRef = useRef(0);
   const tiltRef = useRef(0);
+  const specialFocusRef = useRef(0);
   const [bursts, setBursts] = useState<ActiveBurst[]>([]);
   const [dangerPulse, setDangerPulse] = useState(0);
   const seenEvents = useRef<Set<number>>(new Set());
@@ -135,7 +142,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           maxAge: evt.type === 'special_start' ? 1.15 : 0.26,
         });
         if (evt.type === 'special_start') {
-          shakeRef.current = 1.45;
+          shakeRef.current = 1.6;
+          specialFocusRef.current = 1.15;
           setDangerPulse(Date.now());
           onImpactFlash?.(true);
         }
@@ -199,11 +207,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       ? ((1 - roomState.winnerSlot) as 0 | 1)
       : null;
 
+  const heroFighter = useMemo(
+    () => fighters.find((f) => f.id === spotlightFighterId) || f0 || fighters[0],
+    [fighters, spotlightFighterId, f0]
+  );
+
   return (
     <Canvas
       shadows={quality.shadows}
       dpr={quality.dpr}
-      camera={{ position: [0, 2.35, 9.5], fov: 42, near: 0.1, far: 80 }}
+      camera={{ position: [0, 1.45, 5.4], fov: 40, near: 0.1, far: 80 }}
       gl={{
         antialias: quality.level !== 'low',
         powerPreference: quality.level === 'low' ? 'default' : 'high-performance',
@@ -226,33 +239,73 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         heavyPulse={dangerPulse}
       />
 
-      {/* Lightweight instanced cheering college crowd along both sides */}
-      <SpectatorCrowd
-        excitePulse={dangerPulse}
-        isLowQuality={quality.level === 'low'}
-      />
+      {/* Cloned real 3D student avatar cheering crowd (ZERO stick figures!) */}
+      {!spotlightHero && (
+        <SpectatorCrowd
+          fighters={fighters}
+          excitePulse={dangerPulse}
+          isLowQuality={quality.level === 'low'}
+        />
+      )}
+
+      {/* Dramatic 3D Spotlight Pedestal inside Swipeable Character Select Lobby */}
+      {spotlightHero && heroFighter && (
+        <group position={[-1.0, 0, 0]}>
+          <spotLight
+            position={[0.8, 5.2, 2.6]}
+            angle={0.48}
+            penumbra={0.65}
+            intensity={8.5}
+            color="#ffffff"
+          />
+          <pointLight position={[-1.8, 1.8, -1.6]} intensity={3.2} color={heroFighter.arcColor} />
+          <mesh position={[0, 0.08, 0]} receiveShadow>
+            <cylinderGeometry args={[1.15, 1.32, 0.16, 36]} />
+            <meshStandardMaterial color="#0f172a" metalness={0.78} roughness={0.28} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.165, 0]}>
+            <ringGeometry args={[1.0, 1.12, 36]} />
+            <meshBasicMaterial color={heroFighter.arcColor} />
+          </mesh>
+        </group>
+      )}
 
       <FightCamera
         roomStateRef={roomStateRef}
-        p0x={p0?.x ?? -2.7}
+        p0x={p0?.x ?? -1.9}
         p0y={p0?.y ?? 0}
-        p1x={p1?.x ?? 2.7}
+        p1x={p1?.x ?? 1.9}
         p1y={p1?.y ?? 0}
         shakeRef={shakeRef}
         tiltRef={tiltRef}
+        specialFocusRef={specialFocusRef}
         koFocusSlot={koFocusSlot}
-        lobbyShowcase={lobbyShowcase}
+        lobbyShowcase={lobbyShowcase && !spotlightHero}
+        spotlightHero={spotlightHero}
       />
 
+      {/* Spotlight Hero Fighter when swiping inside Character Select */}
+      {spotlightHero && heroFighter && (
+        <Fighter3D
+          key={`hero-${heroFighter.id}`}
+          config={heroFighter}
+          positionOverride={[-1.0, 0.16, 0]}
+          facingOverride={1}
+          previewPose={spotlightAnim || heroFighter.introAnimId || 'aura_walk'}
+          showSpeechBubble={false}
+          allowCustomModel={true}
+        />
+      )}
+
       {/* Fighter 1 (slot-keyed permanently — never remounts when quality changes!) */}
-      {f0 && (lobbyShowcase || p0) && (
+      {!spotlightHero && f0 && (lobbyShowcase || p0) && (
         <Fighter3D
           key={`slot0-${f0.id}`}
           config={f0}
           runtime={p0}
           roomStateRef={roomStateRef}
           slot={0}
-          positionOverride={[-2.4, 0, 0]}
+          positionOverride={[-1.55, 0, 0]}
           facingOverride={1}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 0}
@@ -261,14 +314,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       )}
 
       {/* Fighter 2 (slot-keyed permanently — never remounts when quality changes!) */}
-      {f1 && (lobbyShowcase || p1) && (
+      {!spotlightHero && f1 && (lobbyShowcase || p1) && (
         <Fighter3D
           key={`slot1-${f1.id}`}
           config={f1}
           runtime={p1}
           roomStateRef={roomStateRef}
           slot={1}
-          positionOverride={[2.4, 0, 0]}
+          positionOverride={[1.55, 0, 0]}
           facingOverride={-1}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 1}

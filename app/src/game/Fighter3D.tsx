@@ -169,7 +169,33 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     };
   }, [config.customModelUrl, allowCustomModel]);
 
-  // Custom face texture photo swap onto base Male/Female head
+  // Load optional custom Intro / Special .glb/.fbx animation clips and cross-fade into AnimationMixer
+  useEffect(() => {
+    if (!customGltf) return;
+    let cancelled = false;
+    const urls: { key: string; url: string }[] = [];
+    if (config.customIntroAnimUrl) urls.push({ key: 'custom_intro', url: config.customIntroAnimUrl });
+    if (config.customSpecialAnimUrl) urls.push({ key: 'custom_special', url: config.customSpecialAnimUrl });
+    if (urls.length === 0) return;
+
+    Promise.all(
+      urls.map((item) =>
+        loadAndPinModel(item.url)
+          .then((entry) => ({ key: item.key, clip: entry.animations[0] }))
+          .catch(() => null)
+      )
+    ).then((loaded) => {
+      if (cancelled) return;
+      for (const item of loaded) {
+        if (item?.clip) {
+          customGltf.actions[item.key] = customGltf.mixer.clipAction(item.clip);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [customGltf, config.customIntroAnimUrl, config.customSpecialAnimUrl]);
   useEffect(() => {
     if (!config.customFaceTextureUrl) return;
     let cancelled = false;
@@ -267,7 +293,17 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     if (customGltf) {
       customGltf.mixer.update(dt);
       const keyList = Object.keys(customGltf.actions);
+      const isIntroState =
+        state === 'aura_walk' ||
+        state === 'mass_step_dance' ||
+        state === 'electric_power_up' ||
+        state === 'thunder_drop' ||
+        state === 'shadow_boxing' ||
+        state === 'dappu_groove' ||
+        state === 'hero_salute';
       const desired =
+        (isIntroState && customGltf.actions['custom_intro'] ? 'custom_intro' : undefined) ||
+        (state === 'special' && customGltf.actions['custom_special'] ? 'custom_special' : undefined) ||
         keyList.find((k) => k.includes(state.replace('_', ' '))) ||
         keyList.find((k) =>
           state === 'light_attack' || state === 'heavy_attack' || state === 'special'
@@ -276,20 +312,23 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
               ? k.includes('death') || k.includes('die') || k.includes('ko')
               : k.includes(state)
         ) ||
-        keyList.find((k) => k.includes('idle')) ||
-        keyList[0];
+        (isIntroState ? undefined : keyList.find((k) => k.includes('idle')) || keyList[0]);
 
       const nextAction = desired ? customGltf.actions[desired] : null;
       if (nextAction) {
         if (nextAction !== activeActionRef.current) {
-          if (activeActionRef.current) activeActionRef.current.fadeOut(0.15);
-          nextAction.reset().fadeIn(0.15).play();
+          if (activeActionRef.current) activeActionRef.current.fadeOut(0.18);
+          nextAction.reset().fadeIn(0.18).play();
           activeActionRef.current = nextAction;
         }
         customGltf.scene.rotation.x = 0;
         customGltf.scene.rotation.z = 0;
       } else if (customGltf.rigMap) {
-        // Real skeletal bone animation for static Mixamo/Avaturn/FBX/GLB avatars!
+        if (activeActionRef.current) {
+          activeActionRef.current.fadeOut(0.18);
+          activeActionRef.current = null;
+        }
+        // Real full-body articulated skeletal animation for ALL combat moves + 7 dances/aura walks!
         updateHumanoidAnimation(
           customGltf.rigMap,
           customGltf.scene,

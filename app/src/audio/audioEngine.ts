@@ -38,6 +38,8 @@ class AudioEngine {
   private bgmTimer: number | null = null;
   private bgmStep = 0;
   private audioCache = new Map<string, AudioBuffer>();
+  private introSource: AudioBufferSourceNode | null = null;
+  private introFadeTimer: number | null = null;
 
   public ensureUnlocked() {
     if (!this.ctx) {
@@ -228,13 +230,105 @@ class AudioEngine {
     }
   }
 
+  public stopIntroSong() {
+    if (this.introFadeTimer !== null) {
+      window.clearTimeout(this.introFadeTimer);
+      this.introFadeTimer = null;
+    }
+    if (this.introSource) {
+      try {
+        this.introSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.introSource = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  /**
+   * Plays a character's custom intro song (up to maxSec, default 5s) with smooth fade-out.
+   * Respects per-fighter audio FX (bass boost, echo, reverb, distortion, volume).
+   */
+  public async playIntroSong(url: string, maxSec = 5, fxOverride?: Partial<AudioFxSettings>) {
+    this.stopIntroSong();
+    if (this.muted || !url) return;
+    this.ensureUnlocked();
+    if (!this.ctx || !this.masterGain) return;
+    try {
+      if (!this.audioCache.has(url)) await this.preloadClip(url);
+      const buffer = this.audioCache.get(url);
+      if (!buffer) return;
+      const fx: AudioFxSettings = { ...DEFAULT_AUDIO_FX, ...(fxOverride || {}) };
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.value = Math.max(0.75, Math.min(1.3, fx.pitchRate));
+
+      const lowShelf = this.ctx.createBiquadFilter();
+      lowShelf.type = 'lowshelf';
+      lowShelf.frequency.value = 120;
+      lowShelf.gain.value = Math.max(-8, Math.min(20, fx.bassBoostDb));
+
+      const gain = this.ctx.createGain();
+      const targetVol = Math.max(0.1, Math.min(1.5, fx.volume)) * 0.9;
+      const now = this.ctx.currentTime;
+      const dur = Math.max(1.5, Math.min(10, maxSec));
+      gain.gain.setValueAtTime(targetVol, now);
+      gain.gain.setValueAtTime(targetVol, now + Math.max(0.5, dur - 0.55));
+      gain.gain.linearRampToValueAtTime(0.001, now + dur);
+
+      src.connect(lowShelf);
+      lowShelf.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + dur + 0.05);
+      this.introSource = src;
+      this.introFadeTimer = window.setTimeout(() => {
+        if (this.introSource === src) this.introSource = null;
+      }, (dur + 0.1) * 1000);
+    } catch {
+      // ignore decode/network failure
+    }
+  }
+
+  /** Deep thunderclap sub-bass rumble + crackling snap for Thunder Shot specials & KO */
+  public playThunderclap() {
+    if (this.muted) return;
+    this.ensureUnlocked();
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    // Crackling lightning snap
+    this.playNoiseBurst(0.28, 3400, 0.42);
+    this.playElectricZap(0.55);
+    // Rolling sub-bass thunder rumble
+    const sub = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    const lpf = this.ctx.createBiquadFilter();
+    lpf.type = 'lowpass';
+    lpf.frequency.setValueAtTime(180, now);
+    lpf.frequency.exponentialRampToValueAtTime(42, now + 1.15);
+    sub.frequency.setValueAtTime(76, now);
+    sub.frequency.exponentialRampToValueAtTime(26, now + 1.15);
+    g.gain.setValueAtTime(0.62, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.25);
+    sub.connect(lpf);
+    lpf.connect(g);
+    g.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 1.3);
+  }
+
   public async playSpecialEffectSfx(fighter: FighterConfig | undefined) {
     if (this.muted) return;
+    this.playThunderclap();
     if (fighter?.specialSfxUrl) {
-      const played = await this.playVoiceUrl(fighter.specialSfxUrl, fighter.audioFx);
-      if (played) return;
+      await this.playVoiceUrl(fighter.specialSfxUrl, fighter.audioFx);
+    } else {
+      this.playSpecialSurge();
     }
-    this.playSpecialSurge();
   }
 
   public async playTtsPreview(

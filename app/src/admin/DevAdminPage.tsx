@@ -18,11 +18,13 @@ import {
   AudioFxSettings,
   FighterConfig,
   GameConfig,
+  IntroAnimId,
   SpecialEffectId,
   SpecialEffectMeta,
   VoiceTrigger,
   WeaponId,
 } from '../types';
+import { INTRO_ANIM_PRESETS } from '../game/introAnims';
 import { AdminPreview3D } from './AdminPreview3D';
 import { BrandingTab } from './BrandingTab';
 
@@ -245,6 +247,11 @@ export const DevAdminPage: React.FC = () => {
       customModelUrl: null,
       customHeadModelUrl: null,
       customFaceTextureUrl: null,
+      introAnimId: 'aura_walk',
+      introSongUrl: null,
+      introSongDurationSec: 5,
+      customIntroAnimUrl: null,
+      customSpecialAnimUrl: null,
       voicePitch: 0.88,
       tagline: 'Custom 3D Arena Contender',
       voices: {
@@ -566,6 +573,29 @@ export const DevAdminPage: React.FC = () => {
                           ))}
                         </select>
                       </label>
+
+                      {/* Signature Intro Dance / Aura Walk Dropdown */}
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="text-xs font-bold uppercase text-cyan-300">
+                          Signature Intro Dance / Aura Walk ({INTRO_ANIM_PRESETS.length} Presets)
+                        </span>
+                        <select
+                          className="w-full rounded-lg border border-cyan-400/45 bg-slate-950 px-3 py-2 text-sm font-semibold text-cyan-100"
+                          value={draftFighter.introAnimId || 'aura_walk'}
+                          onChange={(e) =>
+                            setDraftFighter({
+                              ...draftFighter,
+                              introAnimId: e.target.value as IntroAnimId,
+                            })
+                          }
+                        >
+                          {INTRO_ANIM_PRESETS.map((anim) => (
+                            <option key={anim.id} value={anim.id}>
+                              {anim.name} — {anim.description}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
 
                     {/* Stats Sliders */}
@@ -748,6 +778,80 @@ export const DevAdminPage: React.FC = () => {
                           <strong>Replace default starter fighters permanently</strong> when saving a custom 3D model (persists across restarts)
                         </span>
                       </label>
+
+                      {/* Custom Intro & Special Animation Uploads (.glb / .fbx) */}
+                      <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+                        <span className="text-xs font-bold uppercase text-amber-300">
+                          Custom Dance / Intro & Special Animations (.GLB / .FBX)
+                        </span>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-amber-500/45 bg-slate-950/70 p-2.5 text-center text-[11px] hover:border-amber-300">
+                            <Upload className="mb-1 h-4 w-4 text-amber-300" />
+                            <span className="font-semibold text-amber-100">
+                              Custom Intro / Dance Clip
+                            </span>
+                            <span className="mt-0.5 max-w-full truncate text-[10px] text-slate-400">
+                              {draftFighter.customIntroAnimUrl
+                                ? draftFighter.customIntroAnimUrl.split('/').pop()
+                                : 'Using built-in preset'}
+                            </span>
+                            <input
+                              type="file"
+                              accept=".glb,.gltf,.fbx"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const url = await uploadFile(file);
+                                if (url) {
+                                  setDraftFighter({ ...draftFighter, customIntroAnimUrl: url });
+                                  showToast('Uploaded custom Intro / Dance animation!');
+                                }
+                              }}
+                            />
+                          </label>
+                          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-cyan-500/45 bg-slate-950/70 p-2.5 text-center text-[11px] hover:border-cyan-300">
+                            <Upload className="mb-1 h-4 w-4 text-cyan-300" />
+                            <span className="font-semibold text-cyan-100">
+                              Custom 440V Special Clip
+                            </span>
+                            <span className="mt-0.5 max-w-full truncate text-[10px] text-slate-400">
+                              {draftFighter.customSpecialAnimUrl
+                                ? draftFighter.customSpecialAnimUrl.split('/').pop()
+                                : 'Using built-in attack'}
+                            </span>
+                            <input
+                              type="file"
+                              accept=".glb,.gltf,.fbx"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                const url = await uploadFile(file);
+                                if (url) {
+                                  setDraftFighter({ ...draftFighter, customSpecialAnimUrl: url });
+                                  showToast('Uploaded custom 440V Special animation!');
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                        {(draftFighter.customIntroAnimUrl || draftFighter.customSpecialAnimUrl) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftFighter({
+                                ...draftFighter,
+                                customIntroAnimUrl: null,
+                                customSpecialAnimUrl: null,
+                              })
+                            }
+                            className="text-[11px] text-rose-300 hover:underline"
+                          >
+                            Clear custom animation clips (revert to built-in presets)
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -820,6 +924,100 @@ export const DevAdminPage: React.FC = () => {
                               />
                             </label>
                           ))}
+                        </div>
+
+                        {/* Intro Song Uploader (2–10s auto fade-out, default 5s) */}
+                        <div className="space-y-2 border-t border-slate-800 pt-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-xs">
+                              <span className="font-bold uppercase text-emerald-300">
+                                Character Intro Song (MP3/WAV, auto fade-out):{' '}
+                              </span>
+                              <span className="text-slate-400">
+                                {draftFighter.introSongUrl
+                                  ? draftFighter.introSongUrl.split('/').pop()
+                                  : 'None uploaded (falls back to voice line)'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                                Trim:
+                                <input
+                                  type="range"
+                                  min={2}
+                                  max={10}
+                                  step={1}
+                                  value={draftFighter.introSongDurationSec ?? 5}
+                                  onChange={(e) =>
+                                    setDraftFighter({
+                                      ...draftFighter,
+                                      introSongDurationSec: Number(e.target.value),
+                                    })
+                                  }
+                                  className="w-20 accent-emerald-400"
+                                />
+                                <span className="w-6 font-bold text-emerald-300">
+                                  {draftFighter.introSongDurationSec ?? 5}s
+                                </span>
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  audioEngine.ensureUnlocked();
+                                  const dur = draftFighter.introSongDurationSec ?? 5;
+                                  if (draftFighter.introSongUrl) {
+                                    audioEngine.playIntroSong(
+                                      draftFighter.introSongUrl,
+                                      dur,
+                                      draftFighter.audioFx
+                                    );
+                                  } else {
+                                    audioEngine.playFighterVoice(draftFighter, 'select');
+                                  }
+                                }}
+                                className="flex items-center gap-1 rounded-lg bg-emerald-400 px-2.5 py-1.5 text-xs font-bold uppercase text-slate-950 hover:bg-emerald-300"
+                              >
+                                <Play className="h-3.5 w-3.5" />
+                                Test Intro
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => audioEngine.stopIntroSong()}
+                                className="rounded-lg border border-slate-600 bg-slate-900 px-2.5 py-1.5 text-xs font-bold uppercase text-slate-200 hover:border-rose-400"
+                              >
+                                Stop
+                              </button>
+                              <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-400/15 px-2.5 py-1.5 text-xs font-bold uppercase text-emerald-200 hover:bg-emerald-400/25">
+                                <Upload className="h-3.5 w-3.5" />
+                                Upload Intro MP3
+                                <input
+                                  type="file"
+                                  accept=".mp3,.wav,.ogg,.m4a"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    const url = await uploadFile(file);
+                                    if (url) {
+                                      setDraftFighter({ ...draftFighter, introSongUrl: url });
+                                      showToast('Uploaded custom intro song MP3!');
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {draftFighter.introSongUrl && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDraftFighter({ ...draftFighter, introSongUrl: null })
+                                  }
+                                  className="text-[11px] text-rose-300 hover:underline"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
+                          </div>
                         </div>
 
                         {/* Dedicated 440V Special Effect SFX MP3 Upload */}

@@ -11,15 +11,18 @@ interface FightCameraProps {
   p1y: number;
   shakeRef: React.MutableRefObject<number>;
   tiltRef: React.MutableRefObject<number>;
+  specialFocusRef?: React.MutableRefObject<number>;
   koFocusSlot: 0 | 1 | null;
   lobbyShowcase?: boolean;
+  spotlightHero?: boolean;
 }
 
 /**
- * Dynamic cinematic 3D side-view fighting camera:
- * - Reads live positions from `roomStateRef` with zero React re-renders
- * - Tracks midpoint & zooms smoothly based on fighter distance
- * - Tilts on heavy impacts, shakes on hits, zooms into KO slow-motion
+ * Dynamic tight fighting camera (60–70% vertical fighter framing at FOV 40):
+ * - Spotlight hero framing inside the slide-in 3D Character Select Lobby
+ * - Tight melee framing (Z = 4.35–7.4m) with live midpoint tracking
+ * - Subtle tilt/angle shift + crisp shake on heavy impacts
+ * - Dramatic close-up zoom/orbit during 440V Thunder Specials & KOs!
  */
 export const FightCamera: React.FC<FightCameraProps> = ({
   roomStateRef,
@@ -29,21 +32,34 @@ export const FightCamera: React.FC<FightCameraProps> = ({
   p1y,
   shakeRef,
   tiltRef,
+  specialFocusRef,
   koFocusSlot,
   lobbyShowcase = false,
+  spotlightHero = false,
 }) => {
   const { camera } = useThree();
-  const targetPos = useRef(new THREE.Vector3(0, 2.35, 9.6));
-  const lookAtVec = useRef(new THREE.Vector3(0, 1.4, 0));
+  const targetPos = useRef(new THREE.Vector3(0, 1.45, 5.2));
+  const lookAtVec = useRef(new THREE.Vector3(0, 1.0, 0));
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(0.05, delta);
 
+    // 1) Dramatic 3D Spotlight Pedestal framing for Swipeable Character Select Lobby
+    if (spotlightHero) {
+      const sway = Math.sin(clock.elapsedTime * 0.6) * 0.42;
+      targetPos.current.set(-0.35 + sway, 1.38, 3.65);
+      camera.position.lerp(targetPos.current, 1 - Math.exp(-5 * dt));
+      lookAtVec.current.lerp(new THREE.Vector3(-0.62, 0.98, 0), 1 - Math.exp(-6 * dt));
+      camera.lookAt(lookAtVec.current);
+      return;
+    }
+
+    // 2) Main lobby hero framing showing both fighters closely
     if (lobbyShowcase) {
-      const sway = Math.sin(clock.elapsedTime * 0.35) * 1.25;
-      targetPos.current.set(sway, 2.25, 8.2);
-      camera.position.lerp(targetPos.current, 1 - Math.exp(-3 * dt));
-      lookAtVec.current.lerp(new THREE.Vector3(0, 1.25, 0), 1 - Math.exp(-3 * dt));
+      const sway = Math.sin(clock.elapsedTime * 0.42) * 0.85;
+      targetPos.current.set(sway, 1.5, 5.85);
+      camera.position.lerp(targetPos.current, 1 - Math.exp(-3.5 * dt));
+      lookAtVec.current.lerp(new THREE.Vector3(0, 1.0, 0), 1 - Math.exp(-3.5 * dt));
       camera.lookAt(lookAtVec.current);
       return;
     }
@@ -57,29 +73,44 @@ export const FightCamera: React.FC<FightCameraProps> = ({
       snap?.roundPhase === 'ko_slowmo' && snap.winnerSlot !== null
         ? ((1 - snap.winnerSlot) as 0 | 1)
         : koFocusSlot;
+    const liveSpecial = (specialFocusRef?.current ?? 0) > 0;
+    if (specialFocusRef && specialFocusRef.current > 0) {
+      specialFocusRef.current = Math.max(0, specialFocusRef.current - dt);
+    }
 
     const dist = Math.abs(x1 - x0);
     let midX = (x0 + x1) * 0.5;
-    let midY = Math.max(1.25, (y0 + y1) * 0.35 + 1.25);
-    let desiredZ = THREE.MathUtils.clamp(6.8 + dist * 0.62, 7.6, 13.4);
-    let desiredY = THREE.MathUtils.clamp(2.15 + dist * 0.08, 2.15, 2.95);
+    let midY = Math.max(0.95, (y0 + y1) * 0.35 + 0.96);
+    // Tight 60–70% vertical framing for 1.85m fighters at FOV 40°
+    let desiredZ = THREE.MathUtils.clamp(4.15 + dist * 0.56, 4.35, 7.6);
+    let desiredY = THREE.MathUtils.clamp(1.28 + dist * 0.055, 1.25, 1.82);
+
+    if (liveSpecial && liveKo === null) {
+      desiredZ = Math.max(3.65, desiredZ - 1.15);
+      desiredY = 1.42;
+      midX += Math.sin(clock.elapsedTime * 5) * 0.28;
+    }
 
     if (liveKo !== null) {
       midX = liveKo === 0 ? x0 : x1;
-      midY = 1.05;
-      desiredZ = 5.3;
-      desiredY = 1.85;
+      midY = 0.85;
+      desiredZ = 3.55;
+      desiredY = 1.38;
+    } else if (snap?.roundPhase === 'match_winner' && snap.matchWinnerSlot !== null) {
+      midX = snap.matchWinnerSlot === 0 ? x0 : x1;
+      midY = 1.02;
+      desiredZ = 3.45;
+      desiredY = 1.32;
     }
 
-    // Decay impact shake & roll tilt
-    shakeRef.current = Math.max(0, shakeRef.current - dt * 3.8);
+    shakeRef.current = Math.max(0, shakeRef.current - dt * 3.6);
     tiltRef.current = THREE.MathUtils.lerp(tiltRef.current, 0, 1 - Math.exp(-8 * dt));
 
-    const sx = (Math.random() - 0.5) * shakeRef.current * 0.45;
-    const sy = (Math.random() - 0.5) * shakeRef.current * 0.35;
+    const sx = (Math.random() - 0.5) * shakeRef.current * 0.42;
+    const sy = (Math.random() - 0.5) * shakeRef.current * 0.32;
 
     targetPos.current.set(midX + sx, desiredY + sy, desiredZ);
-    camera.position.lerp(targetPos.current, 1 - Math.exp(-8.5 * dt));
+    camera.position.lerp(targetPos.current, 1 - Math.exp(-9 * dt));
 
     const desiredLook = new THREE.Vector3(midX, midY, 0);
     lookAtVec.current.lerp(desiredLook, 1 - Math.exp(-10 * dt));

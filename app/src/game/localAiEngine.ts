@@ -399,7 +399,10 @@ export class LocalAiEngine {
     if (!p0 || !p1) return;
 
     const r = this.snapshot;
-    r.blackout = Math.max(0, r.blackout - rawDt * 0.62);
+    r.blackout = Math.max(0, r.blackout - rawDt * 0.52);
+    if (r.roundPhase === 'active' && r.timeScale < 1.0) {
+      r.timeScale = Math.min(1.0, r.timeScale + rawDt * 0.88);
+    }
 
     for (const p of [p0, p1]) {
       if (p.emoteTimer > 0) {
@@ -515,7 +518,9 @@ export class LocalAiEngine {
           p.specialPhase = 0;
           p.vx = p.facing * 5.8;
           const effId = fCfg.specialEffectId || 'lightning_storm';
-          r.blackout = ['blackout_tesla_cage', 'emp_dome', 'supernova_burst'].includes(effId) ? 0.92 : 0.62;
+          r.blackout = ['blackout_tesla_cage', 'emp_dome', 'supernova_burst'].includes(effId) ? 0.94 : 0.72;
+          r.timeScale = 0.28;
+          this.hitstopTimer = 0.085;
           this.emit({
             type: 'special_start',
             attackerSlot: slot,
@@ -651,7 +656,8 @@ export class LocalAiEngine {
           p.comboTimer = 2.6;
           p.surge = Math.min(p.maxSurge, p.surge + (heavy ? 18 : 11) * voltGain);
           opp.surge = Math.min(opp.maxSurge, opp.surge + dmg * 0.55);
-          this.hitstopTimer = isSpecial ? 0.085 : heavy ? 0.06 : 0.032;
+          this.hitstopTimer = isSpecial ? 0.095 : heavy ? 0.075 : 0.036;
+          if (isSpecial) r.timeScale = 0.28;
 
           this.emit({
             type: 'hit',

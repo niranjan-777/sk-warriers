@@ -222,6 +222,8 @@ export const DEFAULT_FIGHTERS: FighterConfig[] = [
     weaponId: 'tesla_gauntlets',
     arcColor: '#22d3ee',
     specialEffectId: 'lightning_storm',
+    introAnimId: 'aura_walk',
+    introSongDurationSec: 5,
     audioFx: { ...DEFAULT_AUDIO_FX, bassBoostDb: 12, echoAmount: 0.2 },
     stats: { speed: 84, power: 86, voltage: 92 },
     outfit: {
@@ -255,6 +257,8 @@ export const DEFAULT_FIGHTERS: FighterConfig[] = [
     weaponId: 'pipe_wrench',
     arcColor: '#facc15',
     specialEffectId: 'ground_quake',
+    introAnimId: 'mass_step_dance',
+    introSongDurationSec: 5,
     audioFx: { ...DEFAULT_AUDIO_FX, bassBoostDb: 16, pitchRate: 0.9, distortion: 0.22 },
     stats: { speed: 72, power: 96, voltage: 82 },
     outfit: {
@@ -288,6 +292,8 @@ export const DEFAULT_FIGHTERS: FighterConfig[] = [
     weaponId: 'soldering_iron',
     arcColor: '#a855f7',
     specialEffectId: 'plasma_vortex',
+    introAnimId: 'electric_power_up',
+    introSongDurationSec: 5,
     audioFx: { ...DEFAULT_AUDIO_FX, bassBoostDb: 8, pitchRate: 1.06, reverbAmount: 0.24 },
     stats: { speed: 92, power: 78, voltage: 90 },
     outfit: {
@@ -321,6 +327,8 @@ export const DEFAULT_FIGHTERS: FighterConfig[] = [
     weaponId: 'oscilloscope_shield',
     arcColor: '#38bdf8',
     specialEffectId: 'emp_dome',
+    introAnimId: 'shadow_boxing',
+    introSongDurationSec: 5,
     audioFx: { ...DEFAULT_AUDIO_FX, bassBoostDb: 10, echoAmount: 0.28, reverbAmount: 0.28 },
     stats: { speed: 80, power: 84, voltage: 95 },
     outfit: {

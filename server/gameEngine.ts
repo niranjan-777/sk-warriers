@@ -282,7 +282,12 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
   const cfg = store.getConfig();
 
   // Decay blackout smoothly
-  room.blackout = Math.max(0, room.blackout - rawDt * 0.62);
+  room.blackout = Math.max(0, room.blackout - rawDt * 0.52);
+
+  // Smoothly recover slow-motion back to 1.0x after Thunder Shot / 440V special impact
+  if (room.roundPhase === 'active' && room.timeScale < 1.0) {
+    room.timeScale = Math.min(1.0, room.timeScale + rawDt * 0.88);
+  }
 
   // Tick emote timers using real time
   for (const p of [p0, p1]) {
@@ -417,7 +422,10 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
         p.vx = p.facing * 5.8;
         const effId = fCfg.specialEffectId || 'lightning_storm';
         const bigBlackout = ['blackout_tesla_cage', 'emp_dome', 'supernova_burst'].includes(effId);
-        room.blackout = bigBlackout ? 0.92 : 0.62;
+        room.blackout = bigBlackout ? 0.94 : 0.72;
+        // Dramatic cinematic slow-motion Thunder Shot (0.28x recovering smoothly over ~0.85s!)
+        room.timeScale = 0.28;
+        room.hitstopTimer = 0.085;
         emitEvent(room, {
           type: 'special_start',
           attackerSlot: slot,
@@ -608,7 +616,10 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
         p.surge = Math.min(p.maxSurge, p.surge + (heavy ? 18 : 11) * voltageGain);
         opp.surge = Math.min(opp.maxSurge, opp.surge + finalDamage * 0.55);
 
-        room.hitstopTimer = isSpecial ? 0.085 : heavy ? 0.06 : 0.032;
+        room.hitstopTimer = isSpecial ? 0.095 : heavy ? 0.075 : 0.036;
+        if (isSpecial) {
+          room.timeScale = 0.28;
+        }
 
         const slangText = isSpecial
           ? cfg.specialMoveName

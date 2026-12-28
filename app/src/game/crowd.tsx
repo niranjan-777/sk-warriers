@@ -1,144 +1,206 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { FighterAnimState, FighterConfig } from '../types';
+import { buildStylizedFighterRig, FighterRigHandles, updateRigAnimation } from './fighterRig';
+import {
+  buildHumanoidRigMap,
+  HumanoidRigMap,
+  updateHumanoidAnimation,
+} from './humanoidAnimator';
+import { instantiateCachedModel, loadAndPinModel } from './modelCache';
 
 interface SpectatorCrowdProps {
-  /** Excitement pulse timestamp (ms) — makes crowd jump/cheer enthusiastically on combos, specials & KO */
+  fighters: FighterConfig[];
   excitePulse: number;
   isLowQuality: boolean;
 }
 
+interface CrowdMember {
+  id: string;
+  x: number;
+  z: number;
+  phase: number;
+  scale: number;
+  anim: FighterAnimState;
+  customScene?: THREE.Group;
+  rigMap?: HumanoidRigMap | null;
+  fallbackRig?: FighterRigHandles;
+}
+
+const SIDELINE_SLOTS = [
+  { x: -5.4, z: -2.15 },
+  { x: -2.85, z: -2.45 },
+  { x: 0.0, z: -2.75 },
+  { x: 2.85, z: -2.45 },
+  { x: 5.4, z: -2.15 },
+];
+
 /**
- * Lightweight InstancedMesh cheering humanoid college student crowd lined up
- * behind the fighting lane. Uses smooth CapsuleGeometry torsos/legs/arms
- * (no blocky box figures!) with only 4 draw calls total for locked 60 FPS on phones.
+ * Replaces ALL stick-figure/primitive background NPCs with 4–5 lightweight
+ * cloned instances of the developer's random uploaded 3D student avatars
+ * (falling back cleanly to sculpted humanoid student rigs dressed in varied
+ * campus outfits if a fighter has no custom upload yet!).
+ * Softly scaled & toned behind the fighters so foreground combatants stay sharp.
  */
-export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({ excitePulse, isLowQuality }) => {
-  const torsosRef = useRef<THREE.InstancedMesh>(null);
-  const headsRef = useRef<THREE.InstancedMesh>(null);
-  const legsRef = useRef<THREE.InstancedMesh>(null);
-  const armsRef = useRef<THREE.InstancedMesh>(null);
+export const SpectatorCrowd: React.FC<SpectatorCrowdProps> = ({
+  fighters,
+  excitePulse,
+  isLowQuality,
+}) => {
+  const [members, setMembers] = useState<CrowdMember[]>([]);
+  const timeRef = useRef(0);
 
-  const spectators = useMemo(() => {
-    const count = isLowQuality ? 16 : 24;
-    const shirts = [
-      '#0284c7',
-      '#dc2626',
-      '#16a34a',
-      '#d97706',
-      '#7c3aed',
-      '#db2777',
-      '#0f766e',
-      '#e2e8f0',
-      '#1d4ed8',
-      '#ea580c',
+  const fightersRef = useRef(fighters);
+  fightersRef.current = fighters;
+
+  // Stable signature so array reference churn never flickers or re-clones the crowd
+  const fighterSig = useMemo(
+    () => fighters.map((f) => `${f.id}:${f.customModelUrl || ''}:${f.outfit.primaryColor}`).join('|'),
+    [fighters]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const activeFighters = fightersRef.current;
+    if (activeFighters.length === 0) return;
+
+    const customUrls = Array.from(
+      new Set(activeFighters.map((f) => f.customModelUrl).filter(Boolean) as string[])
+    );
+    const count = isLowQuality ? 4 : 5;
+    const slots =
+      count === 4
+        ? [SIDELINE_SLOTS[0], SIDELINE_SLOTS[1], SIDELINE_SLOTS[3], SIDELINE_SLOTS[4]]
+        : SIDELINE_SLOTS;
+    const animPool: FighterAnimState[] = [
+      'dappu_groove',
+      'mass_step_dance',
+      'victory',
+      'hero_salute',
+      'aura_walk',
     ];
-    const skins = ['#c68c64', '#b97c56', '#d19870', '#a86d49', '#cc9066'];
+    const outfitColors = ['#0369a1', '#7c2d12', '#4c1d95', '#0f766e', '#991b1b'];
+    const createdFallbackRigs: FighterRigHandles[] = [];
 
-    const list: { x: number; z: number; phase: number; scale: number; shirt: string; skin: string }[] = [];
-    for (let i = 0; i < count; i++) {
-      const t = i / (count - 1);
-      const x = -11.0 + t * 22.0 + (Math.random() - 0.5) * 0.4;
-      const row = i % 2;
-      const z = row === 0 ? -1.95 - Math.abs(x) * 0.04 : -2.65 - Math.random() * 0.3;
-      list.push({
-        x,
-        z,
-        phase: Math.random() * Math.PI * 2,
-        scale: 0.9 + Math.random() * 0.14,
-        shirt: shirts[i % shirts.length],
-        skin: skins[i % skins.length],
+    const setup = async () => {
+      const loadedEntries = await Promise.all(
+        customUrls.map((u) => loadAndPinModel(u).catch(() => null))
+      );
+      const validEntries = loadedEntries.filter((e): e is NonNullable<typeof e> => Boolean(e));
+      if (cancelled) return;
+
+      const built: CrowdMember[] = slots.map((slot, i) => {
+        const baseCfg = activeFighters[i % activeFighters.length];
+        const entry = validEntries.length > 0 ? validEntries[i % validEntries.length] : null;
+        if (entry) {
+          const cloned = instantiateCachedModel(entry);
+          // Slightly smaller & softer behind the foreground fighters
+          cloned.traverse((obj) => {
+            const m = obj as THREE.Mesh;
+            if (m.isMesh) {
+              m.castShadow = false;
+              m.receiveShadow = false;
+            }
+          });
+          const rigMap = buildHumanoidRigMap(cloned);
+          return {
+            id: `spec_custom_${i}`,
+            x: slot.x,
+            z: slot.z,
+            phase: i * 1.37,
+            scale: 0.92,
+            anim: animPool[i % animPool.length],
+            customScene: cloned,
+            rigMap,
+          };
+        }
+
+        // Sculpted humanoid college student fallback (NO stick figures!)
+        const synthetic: FighterConfig = {
+          ...baseCfg,
+          id: `spec_rig_${i}`,
+          outfit: {
+            ...baseCfg.outfit,
+            primaryColor: outfitColors[i % outfitColors.length],
+          },
+          weaponId: 'tesla_gauntlets',
+        };
+        const rig = buildStylizedFighterRig(synthetic);
+        createdFallbackRigs.push(rig);
+        // Hide glowing weapon rings on cheering background spectators
+        rig.weapon.rightHandGroup.visible = false;
+        rig.weapon.leftHandGroup.visible = false;
+        rig.auraRing.visible = false;
+        rig.auraRing2.visible = false;
+        rig.root.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.isMesh) {
+            m.castShadow = false;
+            m.receiveShadow = false;
+          }
+        });
+
+        return {
+          id: `spec_rig_${i}`,
+          x: slot.x,
+          z: slot.z,
+          phase: i * 1.25,
+          scale: 0.91,
+          anim: animPool[i % animPool.length],
+          fallbackRig: rig,
+        };
       });
-    }
-    return list;
-  }, [isLowQuality]);
 
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const colorSet = useRef(false);
+      setMembers(built);
+    };
 
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
+    setup();
+    return () => {
+      cancelled = true;
+      for (const rig of createdFallbackRigs) {
+        rig.root.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (m.geometry) m.geometry.dispose();
+          if (m.material) {
+            if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
+            else m.material.dispose();
+          }
+        });
+      }
+    };
+  }, [fighterSig, isLowQuality]);
+
+  useFrame((_s, delta) => {
+    const dt = Math.min(0.05, delta);
+    timeRef.current += dt;
     const hypeAge = (Date.now() - excitePulse) / 1000;
-    const hype = hypeAge < 1.6 ? Math.max(0, 1 - hypeAge / 1.6) : 0;
+    const hyped = hypeAge < 1.8;
 
-    if (!torsosRef.current || !headsRef.current || !legsRef.current || !armsRef.current) return;
-
-    if (!colorSet.current) {
-      const c = new THREE.Color();
-      spectators.forEach((s, i) => {
-        torsosRef.current!.setColorAt(i, c.set(s.shirt));
-        headsRef.current!.setColorAt(i, c.set(s.skin));
-        armsRef.current!.setColorAt(i, c.set(s.shirt));
-      });
-      if (torsosRef.current.instanceColor) torsosRef.current.instanceColor.needsUpdate = true;
-      if (headsRef.current.instanceColor) headsRef.current.instanceColor.needsUpdate = true;
-      if (armsRef.current.instanceColor) armsRef.current.instanceColor.needsUpdate = true;
-      colorSet.current = true;
+    for (const m of members) {
+      const anim: FighterAnimState = hyped ? 'victory' : m.anim;
+      const t = timeRef.current + m.phase;
+      if (m.customScene && m.rigMap) {
+        updateHumanoidAnimation(m.rigMap, m.customScene, anim, t, dt);
+      } else if (m.fallbackRig) {
+        updateRigAnimation(m.fallbackRig, anim, t, dt, false, 0);
+      }
     }
-
-    for (let i = 0; i < spectators.length; i++) {
-      const s = spectators[i];
-      const bounceFreq = 2.6 + hype * 7.5;
-      const bounceAmp = 0.02 + hype * 0.16;
-      const jump = Math.abs(Math.sin(t * bounceFreq + s.phase)) * bounceAmp;
-      const faceYaw = Math.atan2(0 - s.x, 1.5 - s.z);
-
-      // Sculpted jeans lower body
-      dummy.position.set(s.x, 0.44 * s.scale + jump * 0.35, s.z);
-      dummy.rotation.set(0, faceYaw, 0);
-      dummy.scale.set(s.scale, s.scale, s.scale * 0.8);
-      dummy.updateMatrix();
-      legsRef.current.setMatrixAt(i, dummy.matrix);
-
-      // Contoured hoodie/tee upper body
-      dummy.position.set(s.x, 1.02 * s.scale + jump, s.z);
-      dummy.rotation.set(0, faceYaw, Math.sin(t * 2.1 + s.phase) * 0.055);
-      dummy.scale.set(s.scale * 1.15, s.scale, s.scale * 0.78);
-      dummy.updateMatrix();
-      torsosRef.current.setMatrixAt(i, dummy.matrix);
-
-      // Head
-      dummy.position.set(s.x, 1.5 * s.scale + jump * 1.12, s.z);
-      dummy.rotation.set(0, faceYaw, 0);
-      dummy.scale.set(s.scale * 0.92, s.scale * 1.05, s.scale * 0.95);
-      dummy.updateMatrix();
-      headsRef.current.setMatrixAt(i, dummy.matrix);
-
-      // Cheering rounded arms raised gently up/down
-      const armTilt = -0.35 + hype * -0.45 + Math.sin(t * (3.2 + hype * 8.5) + s.phase) * (0.18 + hype * 0.25);
-      dummy.position.set(s.x, (1.2 + hype * 0.14) * s.scale + jump, s.z);
-      dummy.rotation.set(armTilt, faceYaw, Math.sin(t * 2.5 + s.phase) * 0.15);
-      dummy.scale.set(s.scale, s.scale, s.scale);
-      dummy.updateMatrix();
-      armsRef.current.setMatrixAt(i, dummy.matrix);
-    }
-
-    legsRef.current.instanceMatrix.needsUpdate = true;
-    torsosRef.current.instanceMatrix.needsUpdate = true;
-    headsRef.current.instanceMatrix.needsUpdate = true;
-    armsRef.current.instanceMatrix.needsUpdate = true;
   });
-
-  const n = spectators.length;
 
   return (
     <group>
-      <instancedMesh ref={legsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <capsuleGeometry args={[0.14, 0.56, 4, 8]} />
-        <meshLambertMaterial color="#1e293b" />
-      </instancedMesh>
-      <instancedMesh ref={torsosRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <capsuleGeometry args={[0.175, 0.34, 4, 10]} />
-        <meshLambertMaterial />
-      </instancedMesh>
-      <instancedMesh ref={headsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <sphereGeometry args={[0.14, 8, 8]} />
-        <meshLambertMaterial />
-      </instancedMesh>
-      <instancedMesh ref={armsRef} args={[undefined, undefined, n]} frustumCulled={false}>
-        <capsuleGeometry args={[0.055, 0.44, 3, 6]} />
-        <meshLambertMaterial />
-      </instancedMesh>
+      {members.map((m) => (
+        <group
+          key={m.id}
+          position={[m.x, 0, m.z]}
+          scale={[m.scale, m.scale, m.scale]}
+          rotation={[0, Math.atan2(-m.x, 2 - m.z), 0]}
+        >
+          {m.customScene && <primitive object={m.customScene} />}
+          {m.fallbackRig && <primitive object={m.fallbackRig.root} />}
+        </group>
+      ))}
     </group>
   );
 };

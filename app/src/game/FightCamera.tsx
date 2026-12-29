@@ -111,12 +111,12 @@ export const FightCamera: React.FC<FightCameraProps> = ({
       desiredZ = Math.max(3.48, desiredZ - Math.min(0.45, maxCombo * 0.12));
     }
 
-    // Tight side-by-side 2-second match start intro zoom framing BOTH fighters
+    // Tight side-by-side 2-second match start intro zoom framing BOTH full fighters cleanly
     if (snap?.roundPhase === 'intro' && snap.roundNumber === 1) {
-      midX = (x0 + x1) * 0.5 + Math.sin(clock.elapsedTime * 1.8) * 0.18;
-      midY = 0.98;
-      desiredZ = 3.92;
-      desiredY = 1.24;
+      midX = (x0 + x1) * 0.5 + Math.sin(clock.elapsedTime * 1.8) * 0.14;
+      midY = 0.96;
+      desiredZ = 4.58;
+      desiredY = 1.28;
     }
 
     // Dramatic 440V Thunder Special zoom

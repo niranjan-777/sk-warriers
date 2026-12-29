@@ -720,12 +720,26 @@ setInterval(() => {
   }
 }, SIM_TICK_MS);
 
-// Serve built frontend app in production
+// Serve built frontend app in production (with long-lived cache + clean MIME for compressed GLB models)
 const appDist = path.join(process.cwd(), '..', 'app', 'dist');
 if (fs.existsSync(appDist)) {
+  app.use(
+    '/models',
+    express.static(path.join(appDist, 'models'), {
+      maxAge: '7d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.glb')) res.type('model/gltf-binary');
+      },
+    })
+  );
   app.use(express.static(appDist));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/socket.io')) {
+    if (
+      req.path.startsWith('/api/') ||
+      req.path.startsWith('/uploads/') ||
+      req.path.startsWith('/models/') ||
+      req.path.startsWith('/socket.io')
+    ) {
       return next();
     }
     res.sendFile(path.join(appDist, 'index.html'));

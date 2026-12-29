@@ -46,11 +46,26 @@ async function runTests() {
     console.log(`${ok ? '✅ PASS' : '❌ FAIL'} | ${name} — ${detail}`);
   };
 
+  // --- TEST 0: Verify 8 SKUCET GLB Fighters & Zero Legacy Starters ---
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  const expectedIds = ['rajesh', 'vani', 'dude', 'shahsa', 'babaie', 'ammu', 'chakri', 'babu'];
+  const legacyIds = new Set(['arjun_eee', 'surya_mech', 'kavya_ece', 'divya_eee']);
+  const actualIds = (boot.fighters || []).map((f) => f.id);
+  const allPresent = expectedIds.every((id) => actualIds.includes(id));
+  const noLegacy = actualIds.every((id) => !legacyIds.has(id));
+  const allGlb = (boot.fighters || []).every((f) => /^\/models\/[a-z]+\.glb$/.test(f.customModelUrl || ''));
+  const glbCheck = await fetch(`${BASE}/models/rajesh.glb`, { method: 'HEAD' });
+  check(
+    '8 SKUCET GLB Roster (Zero Legacy Starters)',
+    actualIds.length === 8 && allPresent && noLegacy && allGlb && glbCheck.ok && !/text\/html/i.test(glbCheck.headers.get('content-type') || ''),
+    `count=${actualIds.length}, ids=[${actualIds.join(',')}], glbStatus=${glbCheck.status}, glbType=${glbCheck.headers.get('content-type')}`
+  );
+
   // --- TEST 1: 10 clients storm one room simultaneously ---
   const stormClients = await Promise.all(Array.from({ length: 10 }, () => connectClient()));
   const host = stormClients[0];
   const createRes = await new Promise((r) =>
-    host.emit('room:create', { nickname: 'HostP1', fighterId: 'arjun_eee' }, r)
+    host.emit('room:create', { nickname: 'HostP1', fighterId: 'rajesh' }, r)
   );
   const code = createRes.roomCode;
   const joinResults = await Promise.all(
@@ -80,7 +95,7 @@ async function runTests() {
   host.on('room:state', (st) => {
     latestRoom = st;
   });
-  p2.emit('room:select_fighter', { fighterId: 'arjun_eee' });
+  p2.emit('room:select_fighter', { fighterId: 'rajesh' });
   await sleep(160);
   check(
     'Duplicate Fighter Pick Blocked',
@@ -98,10 +113,22 @@ async function runTests() {
     `ok=${selfJoin.ok}, err="${selfJoin.error}"`
   );
 
-  // --- TEST 4: 20 req/sec input & emote spam stability ---
+  // --- TEST 4: Side-by-side 2s match start intro + 20 req/sec input & emote spam stability ---
   host.emit('room:ready', { ready: true });
   p2.emit('room:ready', { ready: true });
-  await sleep(1600);
+  await sleep(300);
+  const introOk = Boolean(
+    latestRoom &&
+      latestRoom.roundPhase === 'intro' &&
+      latestRoom.players[0]?.state !== 'idle' &&
+      latestRoom.players[1]?.state !== 'idle'
+  );
+  check(
+    'Side-by-Side 2s Start Intro Dances',
+    introOk,
+    `roundPhase=${latestRoom?.roundPhase}, p0State=${latestRoom?.players[0]?.state}, p1State=${latestRoom?.players[1]?.state}`
+  );
+  await sleep(2350);
 
   let badHp = false;
   let badNaN = false;
@@ -206,8 +233,8 @@ async function runTests() {
     bannerText: '',
     bannerSubtext: '',
     players: [
-      engine.createFighterRuntime(0, 'a', 'P1', 'arjun_eee', 0),
-      engine.createFighterRuntime(1, 'b', 'P2', 'surya_mech', 0),
+      engine.createFighterRuntime(0, 'a', 'P1', 'rajesh', 0),
+      engine.createFighterRuntime(1, 'b', 'P2', 'vani', 0),
     ],
     inputs: [engine.emptyInput(), engine.emptyInput()],
     events: [],

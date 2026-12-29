@@ -11,13 +11,11 @@ interface TouchControlsProps {
 const DEADZONE = 0.18;
 const JUMP_THRESHOLD = -0.45;
 const BLOCK_THRESHOLD = 0.42;
-const FLICK_DASH_THRESHOLD = 0.92;
-const FLICK_WINDOW_MS = 160;
 
 /**
  * Mobile-Landscape Fighting Controls:
  * - Bottom-Left: Smooth floating virtual analog joystick (safe-area aware)
- *   - Drag Left/Right -> Walk / Run (rapid edge snap triggers quick Dash!)
+ *   - Drag Left/Right -> Walk / Run
  *   - Push Up         -> Jump (supports diagonal forward/back jumps!)
  *   - Pull Down       -> Block / Crouch
  * - Bottom-Right: Multi-touch Light Attack, Heavy Attack, Dash & glowing 440V Special
@@ -35,8 +33,6 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   const joyPointerId = useRef<number | null>(null);
   const joyCenter = useRef<{ x: number; y: number; radius: number }>({ x: 0, y: 0, radius: 46 });
   const joyState = useRef({ left: false, right: false, jump: false, block: false });
-  const lastDirTap = useRef<{ dir: -1 | 0 | 1; at: number }>({ dir: 0, at: 0 });
-  const dashFiredOnFlick = useRef(false);
   const [knobOffset, setKnobOffset] = useState<{ x: number; y: number; active: boolean }>({
     x: 0,
     y: 0,
@@ -105,25 +101,10 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     } else if (prev.jump && !nextJump) {
       prev.jump = false;
     }
-
-    // Double-flick edge dash: rapid snap to extreme left/right triggers Dash smoothly
-    const edgeDir: -1 | 0 | 1 =
-      nx <= -FLICK_DASH_THRESHOLD ? -1 : nx >= FLICK_DASH_THRESHOLD ? 1 : 0;
-    if (edgeDir !== 0 && !dashFiredOnFlick.current) {
-      const now = performance.now();
-      if (lastDirTap.current.dir === edgeDir && now - lastDirTap.current.at <= FLICK_WINDOW_MS) {
-        dashFiredOnFlick.current = true;
-        onInputChange('dash', true);
-      }
-      lastDirTap.current = { dir: edgeDir, at: now };
-    } else if (Math.abs(nx) < 0.45) {
-      dashFiredOnFlick.current = false;
-    }
   };
 
   const releaseJoystick = () => {
     joyPointerId.current = null;
-    dashFiredOnFlick.current = false;
     setKnobOffset({ x: 0, y: 0, active: false });
     setActiveDir({ left: false, right: false, up: false, down: false });
     const prev = joyState.current;
@@ -310,7 +291,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             type="button"
             aria-label="Light Attack"
             {...bindHold('light')}
-            className="touch-none flex h-[13.5vh] min-h-[48px] max-h-[68px] w-[13.5vh] min-w-[48px] max-h-[68px] max-w-[68px] flex-col items-center justify-center rounded-full border-2 border-cyan-300/75 bg-cyan-500/30 font-display text-[11px] font-bold uppercase text-cyan-100 backdrop-blur-sm active:scale-95 active:bg-cyan-400/55"
+            className="touch-none flex h-[13.5vh] min-h-[48px] max-h-[68px] w-[13.5vh] min-w-[48px] max-w-[68px] flex-col items-center justify-center rounded-full border-2 border-cyan-300/75 bg-cyan-500/30 font-display text-[11px] font-bold uppercase text-cyan-100 backdrop-blur-sm active:scale-95 active:bg-cyan-400/55"
           >
             LIGHT
             <span className="hidden text-[8px] opacity-80 sm:block">J</span>

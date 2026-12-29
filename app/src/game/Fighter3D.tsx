@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { FighterAnimState, FighterConfig, FighterRuntimeState, RoomStateSnapshot } from '../types';
 import { buildStylizedFighterRig, updateRigAnimation } from './fighterRig';
 import {
@@ -23,6 +24,8 @@ interface Fighter3DProps {
   facingOverride?: 1 | -1;
   showSpeechBubble?: boolean;
   isSelf?: boolean;
+  mirrorX?: boolean;
+  slideInDir?: -1 | 0 | 1;
   disableLerp?: boolean;
   allowCustomModel?: boolean;
 }
@@ -43,14 +46,17 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
   facingOverride,
   showSpeechBubble = true,
   isSelf = false,
+  mirrorX = false,
+  slideInDir = 0,
   disableLerp = false,
   allowCustomModel = true,
 }) => {
   const containerRef = useRef<THREE.Group>(null);
   const shadowDiscRef = useRef<THREE.Mesh>(null);
   const selfRingRef = useRef<THREE.Mesh>(null);
+  const initXSign = mirrorX ? -1 : 1;
   const smoothedPos = useRef({
-    x: runtime?.x ?? positionOverride?.[0] ?? 0,
+    x: (runtime?.x ?? positionOverride?.[0] ?? 0) * initXSign + slideInDir * 2.35,
     y: runtime?.y ?? positionOverride?.[1] ?? 0,
   });
   const animTimeRef = useRef(0);
@@ -165,17 +171,31 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     const { rigMap, scene } = customGltf;
     if (!rigMap.rightHand && !rigMap.leftHand) return;
 
+    scene.updateMatrixWorld(true);
     const w = buildWeaponMeshes(config.weaponId, config.arcColor);
-    const invScale = 1 / Math.max(0.001, scene.scale.x);
-    w.rightHandGroup.scale.setScalar(invScale);
-    w.leftHandGroup.scale.setScalar(invScale);
+
+    // Invert the TRUE world scale of each hand bone (handles AvatarRoot scale=100 in Avaturn FBX->GLB!)
+    // and apply 0.62 stylized-real handheld proportion scale so wrenches/whips/irons fit real hands cleanly.
+    const WEAPON_HAND_SCALE = 0.62;
+    const applyBoneInvScale = (bone: THREE.Object3D, group: THREE.Group): number => {
+      const ws = new THREE.Vector3();
+      bone.getWorldScale(ws);
+      const sx = WEAPON_HAND_SCALE / Math.max(0.0001, Math.abs(ws.x));
+      const sy = WEAPON_HAND_SCALE / Math.max(0.0001, Math.abs(ws.y));
+      const sz = WEAPON_HAND_SCALE / Math.max(0.0001, Math.abs(ws.z));
+      group.scale.set(sx, sy, sz);
+      return (sx + sy + sz) / 3;
+    };
+
+    const rInv = rigMap.rightHand ? applyBoneInvScale(rigMap.rightHand.bone, w.rightHandGroup) : 1;
+    const lInv = rigMap.leftHand ? applyBoneInvScale(rigMap.leftHand.bone, w.leftHandGroup) : 1;
 
     // Offset Mixamo/Avaturn hand bone axis so shields & batons sit cleanly outside forearm (zero torso clip!)
     if (config.weaponId === 'oscilloscope_shield') {
       w.leftHandGroup.rotation.set(-Math.PI * 0.4, 0, Math.PI * 0.15);
-      w.leftHandGroup.position.set(0.06 * invScale, 0.08 * invScale, 0.12 * invScale);
+      w.leftHandGroup.position.set(0.06 * lInv, 0.08 * lInv, 0.12 * lInv);
       w.rightHandGroup.rotation.set(-Math.PI * 0.5, 0, 0);
-      w.rightHandGroup.position.set(0, 0.04 * invScale, 0);
+      w.rightHandGroup.position.set(0, 0.04 * rInv, 0);
     }
 
     if (rigMap.rightHand) rigMap.rightHand.bone.add(w.rightHandGroup);
@@ -251,6 +271,9 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     let cancelled = false;
     let addedHead: THREE.Group | null = null;
     const loader = new GLTFLoader();
+    if (MeshoptDecoder) {
+      loader.setMeshoptDecoder(MeshoptDecoder as unknown as Parameters<GLTFLoader['setMeshoptDecoder']>[0]);
+    }
     loader.load(
       config.customHeadModelUrl,
       (gltf) => {
@@ -292,11 +315,24 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
         ? roomStateRef.current.players[slot]
         : runtime;
 
-    const targetX = live?.x ?? positionOverride?.[0] ?? 0;
+    const xSign = mirrorX ? -1 : 1;
+    const targetX = (live?.x ?? positionOverride?.[0] ?? 0) * xSign;
     const targetY = live?.y ?? positionOverride?.[1] ?? 0;
-    const facing = live?.facing ?? facingOverride ?? 1;
+    const facing = ((live?.facing ?? facingOverride ?? 1) * xSign) as 1 | -1;
     const state: FighterAnimState = previewPose ?? live?.state ?? 'idle';
-    const auraActive = Boolean(live?.auraActive || previewPose === 'special');
+    const isIntroPose =
+      state === 'aura_walk' ||
+      state === 'whip_spin' ||
+      state === 'mass_step_dance' ||
+      state === 'electric_power_up' ||
+      state === 'thunder_drop' ||
+      state === 'boss_stance' ||
+      state === 'shadow_boxing' ||
+      state === 'dappu_groove' ||
+      state === 'hero_salute';
+    const auraActive = Boolean(
+      live?.auraActive || previewPose === 'special' || (previewPose && isIntroPose)
+    );
     const hitFlash = live?.hitFlash ?? 0;
 
     if (disableLerp) {
@@ -338,14 +374,7 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
     if (customGltf) {
       customGltf.mixer.update(dt);
       const keyList = Object.keys(customGltf.actions);
-      const isIntroState =
-        state === 'aura_walk' ||
-        state === 'mass_step_dance' ||
-        state === 'electric_power_up' ||
-        state === 'thunder_drop' ||
-        state === 'shadow_boxing' ||
-        state === 'dappu_groove' ||
-        state === 'hero_salute';
+      const isIntroState = isIntroPose;
       const desired =
         (isIntroState && customGltf.actions['custom_intro'] ? 'custom_intro' : undefined) ||
         (state === 'special' && customGltf.actions['custom_special'] ? 'custom_special' : undefined) ||
@@ -454,11 +483,11 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
         </mesh>
       )}
 
-      {/* Floating 3D-tracked Rayalaseema emote/slang speech bubble (compact so it stays clear of HUD bars) */}
+      {/* Floating 3D-tracked Rayalaseema emote/slang speech bubble (fixed pixel scale so tight camera never blows it up over HUD!) */}
       {showSpeechBubble && runtime?.emoteText && (
-        <Html position={[0, 2.25, 0]} center distanceFactor={11}>
+        <Html position={[0, 1.92, 0]} center>
           <div
-            className="animate-speech-bob pointer-events-none max-w-[160px] truncate whitespace-nowrap rounded-lg border px-2 py-0.5 font-hud text-[9px] font-bold uppercase tracking-wide text-slate-950 shadow-lg"
+            className="animate-speech-bob pointer-events-none max-w-[165px] truncate whitespace-nowrap rounded-lg border px-2 py-0.5 font-hud text-[10px] font-bold uppercase tracking-wide text-slate-950 shadow-lg"
             style={{
               background: '#fefce8',
               borderColor: config.arcColor,

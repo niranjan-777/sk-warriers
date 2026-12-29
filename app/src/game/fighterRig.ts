@@ -714,17 +714,61 @@ export function updateRigAnimation(
     rHipX = -0.18;
     rKneeX = 0.42;
   } else if (state === 'victory') {
-    const p = Math.sin(t * 6.5);
-    pelvisY = 0.95 + Math.abs(p) * 0.03;
-    pelvisRy = 0;
-    chestRy = 0.12;
+    const p = Math.sin(t * 9.5);
+    pelvisY = 0.95 + Math.abs(p) * 0.07;
+    pelvisRy = Math.sin(t * 4.8) * 0.25;
+    chestRy = -pelvisRy * 0.6;
     chestRx = -0.06;
-    rShX = -2.65 + p * 0.14;
-    rShZ = 0.32;
+    rShX = -2.65 + p * 0.2;
+    rShZ = 0.35;
     rElX = -0.35;
-    lShX = -0.85;
-    lShZ = -0.42;
-    lElX = -1.1;
+    lShX = -2.55 - p * 0.2;
+    lShZ = -0.35;
+    lElX = -0.35;
+  } else if (state === 'whip_spin') {
+    const s = t * 12;
+    pelvisY = 0.94 + Math.abs(Math.sin(t * 6)) * 0.04;
+    pelvisRy = Math.sin(s * 0.5) * 0.3;
+    rShX = -1.6 + Math.sin(s) * 0.6;
+    rShZ = 0.45 + Math.cos(s) * 0.35;
+    rElX = -0.3;
+    lShX = -0.9;
+    lElX = -1.2;
+  } else if (state === 'boss_stance') {
+    const b = Math.sin(t * 4);
+    pelvisY = 0.88 + Math.abs(b) * 0.025;
+    chestRx = 0.1 - b * 0.05;
+    lShX = -1.2;
+    lShZ = -0.25;
+    lElX = -1.35;
+    rShX = -0.65;
+    rShZ = 0.35;
+    rElX = -1.1;
+    lHipX = -0.28;
+    lKneeX = 0.45;
+    rHipX = 0.25;
+    rKneeX = 0.42;
+  } else if (
+    state === 'aura_walk' ||
+    state === 'mass_step_dance' ||
+    state === 'electric_power_up' ||
+    state === 'thunder_drop' ||
+    state === 'shadow_boxing' ||
+    state === 'dappu_groove' ||
+    state === 'hero_salute'
+  ) {
+    const p = Math.sin(t * 8.5);
+    pelvisY = 0.93 + Math.abs(p) * 0.055;
+    pelvisRy = p * 0.25;
+    chestRy = -p * 0.25;
+    rShX = -1.1 + p * 0.5;
+    lShX = -1.1 - p * 0.5;
+    rElX = -0.9;
+    lElX = -0.9;
+    lHipX = -p * 0.35;
+    rHipX = p * 0.35;
+    lKneeX = 0.35 + Math.abs(p) * 0.25;
+    rKneeX = 0.35 + Math.abs(p) * 0.25;
   }
 
   rig.pelvis.position.y = damp(rig.pelvis.position.y, pelvisY, speed, dt);

@@ -55,15 +55,18 @@ export const FightHUD: React.FC<FightHUDProps> = ({
 }) => {
   const [showVol, setShowVol] = useState(false);
 
-  const p0 = roomState.players[0];
-  const p1 = roomState.players[1];
-  const f0 = fighters.find((f) => f.id === p0?.fighterId) || fighters[0];
-  const f1 = fighters.find((f) => f.id === p1?.fighterId) || fighters[1] || fighters[0];
+  // Perspective-mirrored HUD: MY fighter is ALWAYS on the LEFT, opponent is ALWAYS on the RIGHT!
+  const leftSlot: 0 | 1 = mySlot;
+  const rightSlot: 0 | 1 = (1 - mySlot) as 0 | 1;
+  const leftP = roomState.players[leftSlot];
+  const rightP = roomState.players[rightSlot];
+  const leftF = fighters.find((f) => f.id === leftP?.fighterId) || fighters[0];
+  const rightF = fighters.find((f) => f.id === rightP?.fighterId) || fighters[1] || fighters[0];
 
-  const hp0Pct = p0 ? Math.max(0, Math.min(100, (p0.hp / p0.maxHp) * 100)) : 100;
-  const hp1Pct = p1 ? Math.max(0, Math.min(100, (p1.hp / p1.maxHp) * 100)) : 100;
-  const surge0Pct = p0 ? Math.max(0, Math.min(100, (p0.surge / p0.maxSurge) * 100)) : 0;
-  const surge1Pct = p1 ? Math.max(0, Math.min(100, (p1.surge / p1.maxSurge) * 100)) : 0;
+  const hpLeftPct = leftP ? Math.max(0, Math.min(100, (leftP.hp / leftP.maxHp) * 100)) : 100;
+  const hpRightPct = rightP ? Math.max(0, Math.min(100, (rightP.hp / rightP.maxHp) * 100)) : 100;
+  const surgeLeftPct = leftP ? Math.max(0, Math.min(100, (leftP.surge / leftP.maxSurge) * 100)) : 0;
+  const surgeRightPct = rightP ? Math.max(0, Math.min(100, (rightP.surge / rightP.maxSurge) * 100)) : 0;
 
   const pingDot =
     pingMs <= 75 ? 'bg-emerald-400' : pingMs <= 160 ? 'bg-amber-400' : 'bg-red-500';
@@ -106,17 +109,17 @@ export const FightHUD: React.FC<FightHUDProps> = ({
             </span>
           </div>
 
-          {/* Persistent Best-of-3 Match/Sets Score Counter (high-contrast pill) */}
+          {/* Persistent Best-of-3 Match/Sets Score Counter (MY score on LEFT, rival on RIGHT) */}
           <div className="flex min-w-0 shrink items-center gap-1 truncate rounded-full border border-amber-400/70 bg-slate-950/95 px-2.5 py-0.5 font-display text-[11px] tracking-wider text-white shadow-xl backdrop-blur-md sm:px-4 sm:text-sm">
             <span className="hidden text-[10px] text-slate-400 sm:inline">SETS:</span>
             <span className="max-w-[68px] truncate text-cyan-300 sm:max-w-[120px]">
-              {p0?.nickname || 'P1'}
+              {leftP?.nickname || 'YOU'}
             </span>
-            <span className="text-cyan-200">{p0?.setsWon ?? 0}</span>
+            <span className="text-cyan-200">{leftP?.setsWon ?? 0}</span>
             <span className="text-slate-500">—</span>
-            <span className="text-amber-200">{p1?.setsWon ?? 0}</span>
+            <span className="text-amber-200">{rightP?.setsWon ?? 0}</span>
             <span className="max-w-[68px] truncate text-amber-300 sm:max-w-[120px]">
-              {p1?.nickname || 'P2'}
+              {rightP?.nickname || 'RIVAL'}
             </span>
           </div>
 
@@ -180,50 +183,50 @@ export const FightHUD: React.FC<FightHUDProps> = ({
           </div>
         </div>
 
-        {/* Health + 440V Surge Bars (compact height on 360px screens) */}
+        {/* Health + 440V Surge Bars (MY bar ALWAYS on LEFT, Opponent ALWAYS on RIGHT) */}
         <div className="mt-0.5 grid grid-cols-[1fr_auto_1fr] items-start gap-1.5 sm:gap-4">
-          {/* Player 1 Bar */}
-          <div className="flex flex-col gap-0.5 sm:gap-1">
+          {/* MY Fighter Bar (Left) */}
+          <div className="flex flex-col gap-0.5 sm:gap-1" data-testid="hud-left-fighter">
             <div className="flex items-center justify-between px-0.5 sm:px-1">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <span className="max-w-[82px] truncate font-display text-[11px] font-bold uppercase tracking-wider text-white sm:max-w-none sm:text-base">
-                  {f0?.shortName} {mySlot === 0 && <span className="hidden text-[10px] text-cyan-300 sm:inline">(YOU)</span>}
+                  {leftF?.shortName} <span className="hidden text-[10px] text-cyan-300 sm:inline">(YOU)</span>
                 </span>
                 {renderRoundDots(
-                  p0?.roundWins ?? 0,
+                  leftP?.roundWins ?? 0,
                   'border-cyan-200 bg-cyan-300 shadow-[0_0_10px_#22d3ee]'
                 )}
               </div>
-              {p0 && p0.comboCount >= 2 && (
+              {leftP && leftP.comboCount >= 2 && (
                 <span className="font-hud text-[10px] font-bold text-amber-300 sm:text-xs">
-                  {p0.comboCount} HIT!
+                  {leftP.comboCount} HIT!
                 </span>
               )}
             </div>
             <div className="hud-skew h-3 w-full overflow-hidden rounded-sm border border-cyan-300/60 bg-slate-950/85 p-0.5 sm:h-5">
               <div
                 className="h-full bg-gradient-to-r from-cyan-500 via-sky-400 to-emerald-300 transition-all duration-100"
-                style={{ width: `${hp0Pct}%` }}
+                style={{ width: `${hpLeftPct}%` }}
               />
             </div>
             {/* 440V Surge Bar */}
             <div className="flex items-center gap-1">
               <div
                 className={`hud-skew h-1.5 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 sm:h-2 ${
-                  surge0Pct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
+                  surgeLeftPct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
                 }`}
               >
                 <div
                   className="h-full bg-gradient-to-r from-blue-500 via-cyan-300 to-yellow-300 transition-all duration-150"
-                  style={{ width: `${surge0Pct}%` }}
+                  style={{ width: `${surgeLeftPct}%` }}
                 />
               </div>
               <span
                 className={`font-hud text-[8px] font-bold uppercase tracking-wider sm:text-[9px] ${
-                  surge0Pct >= 100 ? 'text-yellow-300' : 'text-cyan-200/80'
+                  surgeLeftPct >= 100 ? 'text-yellow-300' : 'text-cyan-200/80'
                 }`}
               >
-                {Math.floor(surge0Pct)}%
+                {Math.floor(surgeLeftPct)}%
               </span>
             </div>
           </div>
@@ -235,51 +238,50 @@ export const FightHUD: React.FC<FightHUDProps> = ({
             </span>
           </div>
 
-          {/* Player 2 Bar */}
-          <div className="flex flex-col gap-0.5 sm:gap-1">
+          {/* Opponent Bar (Right) */}
+          <div className="flex flex-col gap-0.5 sm:gap-1" data-testid="hud-right-fighter">
             <div className="flex items-center justify-between px-0.5 sm:px-1">
-              {p1 && p1.comboCount >= 2 ? (
+              {rightP && rightP.comboCount >= 2 ? (
                 <span className="font-hud text-[10px] font-bold text-amber-300 sm:text-xs">
-                  {p1.comboCount} HIT!
+                  {rightP.comboCount} HIT!
                 </span>
               ) : (
                 <span />
               )}
               <div className="flex items-center gap-1.5 sm:gap-2">
                 {renderRoundDots(
-                  p1?.roundWins ?? 0,
+                  rightP?.roundWins ?? 0,
                   'border-amber-200 bg-amber-300 shadow-[0_0_10px_#facc15]',
                   true
                 )}
                 <span className="max-w-[82px] truncate font-display text-[11px] font-bold uppercase tracking-wider text-white sm:max-w-none sm:text-base">
-                  {mySlot === 1 && <span className="hidden text-[10px] text-amber-300 sm:inline">(YOU) </span>}
-                  {f1?.shortName}
+                  {rightF?.shortName}
                 </span>
               </div>
             </div>
             <div className="hud-skew h-3 w-full overflow-hidden rounded-sm border border-amber-300/60 bg-slate-950/85 p-0.5 sm:h-5">
               <div
                 className="ml-auto h-full bg-gradient-to-l from-amber-500 via-orange-400 to-rose-400 transition-all duration-100"
-                style={{ width: `${hp1Pct}%` }}
+                style={{ width: `${hpRightPct}%` }}
               />
             </div>
             {/* 440V Surge Bar */}
             <div className="flex items-center gap-1">
               <span
                 className={`font-hud text-[8px] font-bold uppercase tracking-wider sm:text-[9px] ${
-                  surge1Pct >= 100 ? 'text-yellow-300' : 'text-amber-200/80'
+                  surgeRightPct >= 100 ? 'text-yellow-300' : 'text-amber-200/80'
                 }`}
               >
-                {Math.floor(surge1Pct)}%
+                {Math.floor(surgeRightPct)}%
               </span>
               <div
                 className={`hud-skew h-1.5 flex-1 overflow-hidden rounded-sm border border-slate-600 bg-slate-950/90 sm:h-2 ${
-                  surge1Pct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
+                  surgeRightPct >= 100 ? 'volt-ready-glow border-yellow-300' : ''
                 }`}
               >
                 <div
                   className="ml-auto h-full bg-gradient-to-l from-amber-500 via-yellow-300 to-cyan-200 transition-all duration-150"
-                  style={{ width: `${surge1Pct}%` }}
+                  style={{ width: `${surgeRightPct}%` }}
                 />
               </div>
             </div>
@@ -287,8 +289,8 @@ export const FightHUD: React.FC<FightHUDProps> = ({
         </div>
       </div>
 
-      {/* Floating Rayalaseema Slang & Combo Popup (single crisp non-overlapping callout) */}
-      <div className="pointer-events-none absolute inset-x-0 top-[26%] flex flex-col items-center">
+      {/* Floating Rayalaseema Slang & Combo Popup (single crisp non-overlapping callout below top HUD) */}
+      <div className="pointer-events-none absolute inset-x-0 top-[29%] flex flex-col items-center">
         {popups.slice(-1).map((p) => (
           <div
             key={p.id}
@@ -343,7 +345,7 @@ export const FightHUD: React.FC<FightHUDProps> = ({
                 : 'MATCH OVER!'}
             </div>
             <div className="font-hud text-sm font-bold text-cyan-200">
-              SETS: {p0?.nickname || 'P1'} {p0?.setsWon ?? 0} — {p1?.setsWon ?? 0} {p1?.nickname || 'P2'}
+              SETS: {leftP?.nickname || 'YOU'} {leftP?.setsWon ?? 0} — {rightP?.setsWon ?? 0} {rightP?.nickname || 'RIVAL'}
             </div>
 
             {roomState.rematchVotes?.[mySlot] && !roomState.isAiMode ? (

@@ -66,6 +66,7 @@ function GameShell() {
   const [impactFlash, setImpactFlash] = useState<0 | 1 | 2>(0); // 0 none, 1 light, 2 heavy
   const [spotlightFighterId, setSpotlightFighterId] = useState<string | undefined>(undefined);
   const [spotlightAnim, setSpotlightAnim] = useState<FighterAnimState>('aura_walk');
+  const [spotlightSlideDir, setSpotlightSlideDir] = useState<-1 | 0 | 1>(0);
 
   const inputRef = useRef<PlayerInput>({ ...EMPTY_INPUT });
   const seqRef = useRef(0);
@@ -125,7 +126,8 @@ function GameShell() {
         setFighters(data.fighters);
         setPreloadPct(62);
         setPreloadLabel('Caching fighters & audio...');
-        // ALWAYS preload ALL voice clips & custom 3D models regardless of LOW/MEDIUM/HIGH quality!
+        // ALWAYS preload ALL audio clips (decoupled from graphics quality!)
+        // plus initial 2 fighter GLBs for instant zero-lag startup (active match models pin on load)
         const audioUrls = data.fighters.flatMap((f) =>
           Object.values(f.voices || {})
             .map((v) => v?.audioUrl)
@@ -133,12 +135,17 @@ function GameShell() {
         ) as string[];
         const sfxUrls = data.fighters.map((f) => f.specialSfxUrl).filter(Boolean) as string[];
         const introUrls = data.fighters.map((f) => f.introSongUrl).filter(Boolean) as string[];
-        const modelUrls = Array.from(
-          new Set(data.fighters.map((f) => f.customModelUrl).filter(Boolean) as string[])
+        const initialModels = Array.from(
+          new Set(
+            data.fighters
+              .slice(0, 2)
+              .map((f) => f.customModelUrl)
+              .filter(Boolean) as string[]
+          )
         );
         await Promise.allSettled([
           ...[...audioUrls, ...sfxUrls, ...introUrls].map((u) => audioEngine.preloadClip(u)),
-          ...modelUrls.map((u) => loadAndPinModel(u)),
+          ...initialModels.map((u) => loadAndPinModel(u)),
         ]);
         setPreloadPct(90);
         setPreloadLabel('Warming 3D arena...');
@@ -205,12 +212,15 @@ function GameShell() {
           newPopups.push({ id: evt.id, text: evt.text, color: evt.color || '#facc15' });
         }
       } else if (evt.type === 'round_intro') {
-        // (1) Round Intro voice
+        // (1) Side-by-side 2-second match start intro: mass entry beat + intro voice line!
         const myP = mySlotRef.current !== null ? state.players[mySlotRef.current] : state.players[0];
         const myCfg = myP ? fightersRef.current.find((f) => f.id === myP.fighterId) : undefined;
+        if (evt.isMatchStart) {
+          audioEngine.playFighterEntryTrack(myCfg, 2.0);
+        }
         audioEngine.playFighterVoice(myCfg, 'intro');
       } else if (evt.type === 'ko') {
-        // KO bass explosion SFX (final match winner voice triggers cleanly on match_winner phase)
+        // KO bass explosion SFX (final match winner dance beat + voice triggers on match_winner phase)
         audioEngine.playKO();
       }
     }
@@ -224,7 +234,7 @@ function GameShell() {
     }
   }, []);
 
-  // (3) Play Final Match Winner voice ONCE when Best-of-3 match is won
+  // (3) Play 2-second Winner Victory Mass Beat + Rayalaseema victory line ONCE on Best-of-3 win
   const checkMatchWinnerVoice = useCallback((snap: RoomStateSnapshot) => {
     if (snap.roundPhase === 'match_winner' && snap.matchWinnerSlot !== null) {
       const marker = snap.matchNumber * 10 + snap.matchWinnerSlot;
@@ -232,6 +242,7 @@ function GameShell() {
         lastMatchWinnerRef.current = marker;
         const winner = snap.players[snap.matchWinnerSlot];
         const wCfg = winner ? fightersRef.current.find((f) => f.id === winner.fighterId) : undefined;
+        audioEngine.playFighterVictoryTrack(wCfg);
         audioEngine.playFighterVoice(wCfg, 'ko');
       }
     }
@@ -397,9 +408,16 @@ function GameShell() {
     const socket = getSocket();
     if (!socket.connected || roomRef.current?.phase !== 'fighting') return;
     seqRef.current += 1;
+    // Mirror horizontal inputs for Guest (Player 2, slot 1) so MY fighter stays on the LEFT
+    // and dragging joystick RIGHT always moves MY fighter right toward the opponent!
+    const raw = inputRef.current;
+    const netInput: PlayerInput =
+      mySlotRef.current === 1
+        ? { ...raw, left: raw.right, right: raw.left }
+        : { ...raw };
     socket.emit('room:input', {
       seq: seqRef.current,
-      input: inputRef.current,
+      input: netInput,
     });
     inputRef.current.jump = false;
     inputRef.current.light = false;
@@ -644,8 +662,11 @@ function GameShell() {
     audioEngine.stopActiveVoice();
     audioEngine.stopSpecialSfx();
     resetSessionTracking();
-    // Cleanly dispose any unused models only AFTER leaving the match
-    const keepUrls = fightersRef.current.map((f) => f.customModelUrl).filter(Boolean) as string[];
+    // Cleanly dispose unused match models after exiting the match (keep only 2 showcase models)
+    const keepUrls = fightersRef.current
+      .slice(0, 2)
+      .map((f) => f.customModelUrl)
+      .filter(Boolean) as string[];
     clearModelCacheExcept(keepUrls);
     if (localAiRef.current) {
       localAiRef.current = null;
@@ -687,6 +708,7 @@ function GameShell() {
           spotlightHero={Boolean(roomState && roomState.phase === 'lobby')}
           spotlightFighterId={spotlightFighterId}
           spotlightAnim={spotlightAnim}
+          spotlightSlideDir={spotlightSlideDir}
           stageIdOverride={roomState?.stageId}
           sessionNonce={sessionNonce}
           incomingEvents={incomingEvents}
@@ -739,9 +761,10 @@ function GameShell() {
           onSelectFighter={handleSelectFighter}
           onSelectStage={handleSelectStage}
           onSetAiConfig={handleSetAiConfig}
-          onSpotlightChange={(fid, anim) => {
+          onSpotlightChange={(fid, anim, slideDir = 0) => {
             setSpotlightFighterId(fid);
             setSpotlightAnim(anim);
+            setSpotlightSlideDir(slideDir);
           }}
           onToggleReady={handleToggleReady}
           onLeaveRoom={handleExitRoom}

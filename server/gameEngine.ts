@@ -154,10 +154,13 @@ export function startNewRound(room: RoomInternal, incrementRound: boolean, newMa
   room.matchWinnerSlot = null;
   room.rematchVotes = [false, false];
 
+  const isMatchStart = room.roundNumber === 1;
   const prevWinner = room.winnerSlot;
   room.phase = 'fighting';
   room.roundPhase = 'intro';
-  room.phaseTimer = isFinal ? 1.85 : 1.35;
+  // Round 1: full 2.0s side-by-side signature dance + mass beat, then 0.45s "FIGHT!" flash
+  // Rounds 2-3: snappy transition before "FIGHT!"
+  room.phaseTimer = isMatchStart ? 2.45 : isFinal ? 1.5 : 1.15;
   room.roundTimer = ROUND_TIME_SEC;
   room.timeScale = 1;
   room.hitstopTimer = 0;
@@ -168,11 +171,14 @@ export function startNewRound(room: RoomInternal, incrementRound: boolean, newMa
     : `${cfg.roundBannerPrefix} ${room.roundNumber}`;
   room.bannerSubtext = isFinal
     ? '1 — 1 Tie-Breaker • +30% 440V Surge!'
-    : pickRandom(cfg.announcerSlang.intro, 'Mass Entrance!');
+    : isMatchStart
+      ? '440V MASS ENTRY!'
+      : pickRandom(cfg.announcerSlang.intro, 'Mass Entrance!');
 
   for (const [idx, p] of ([p0, p1] as const).entries()) {
     const slot = idx as 0 | 1;
-    p.x = slot === 0 ? -2.9 : 2.9;
+    const { fighter: fCfg } = getFighterAndWeapon(p.fighterId);
+    p.x = slot === 0 ? -2.15 : 2.15;
     p.y = 0;
     p.vx = 0;
     p.vy = 0;
@@ -185,12 +191,12 @@ export function startNewRound(room: RoomInternal, incrementRound: boolean, newMa
       : !newMatch && prevWinner !== null && prevWinner !== slot && incrementRound
         ? 18
         : 0;
-    p.state = 'idle';
-    p.stateTimer = 0;
+    p.state = isMatchStart ? fCfg.introAnimId || 'aura_walk' : 'idle';
+    p.stateTimer = isMatchStart ? 2.0 : 0;
     p.comboCount = 0;
     p.comboTimer = 0;
     p.hitFlash = 0;
-    p.auraActive = false;
+    p.auraActive = isMatchStart;
     p.dashCooldown = 0;
     p.attackCooldown = 0;
     p.attackHitApplied = false;
@@ -203,6 +209,7 @@ export function startNewRound(room: RoomInternal, incrementRound: boolean, newMa
     type: 'round_intro',
     x: 0,
     y: 1.4,
+    isMatchStart,
     text: room.bannerSubtext,
   });
 }
@@ -227,6 +234,7 @@ function triggerKO(room: RoomInternal, loserSlot: 0 | 1, shortCircuit: boolean) 
 
   winner.state = 'victory';
   winner.stateTimer = wonMatch ? 4.4 : 3.4;
+  winner.auraActive = true;
   winner.vx = 0;
   winner.attackVariant = 'none';
 
@@ -240,9 +248,10 @@ function triggerKO(room: RoomInternal, loserSlot: 0 | 1, shortCircuit: boolean) 
 
   room.winnerSlot = winnerSlot;
   room.roundPhase = 'ko_slowmo';
-  room.phaseTimer = wonMatch ? 0.9 : 1.35;
-  room.timeScale = 0.28;
-  room.blackout = shortCircuit ? 0.92 : 0.35;
+  room.phaseTimer = wonMatch ? 0.95 : 1.3;
+  room.timeScale = 0.25;
+  room.hitstopTimer = 0.09;
+  room.blackout = shortCircuit ? 0.92 : 0.48;
   room.bannerText = shortCircuit ? cfg.shortCircuitBannerText : cfg.koBannerText;
   room.bannerSubtext = wonMatch
     ? `${winner.nickname} leads ${winner.roundWins}–${loser.roundWins} • BEST OF 3!`
@@ -311,6 +320,11 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
     room.phaseTimer -= rawDt;
     if (room.phaseTimer <= 0.45 && room.bannerText !== cfg.fightBannerText) {
       room.bannerText = cfg.fightBannerText;
+      room.bannerSubtext = '';
+      p0.state = 'idle';
+      p1.state = 'idle';
+      p0.auraActive = p0.surge >= p0.maxSurge;
+      p1.auraActive = p1.surge >= p1.maxSurge;
       emitEvent(room, { type: 'fight_start', x: 0, y: 1.4, text: cfg.fightBannerText });
     }
     if (room.phaseTimer <= 0) {
@@ -390,7 +404,7 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
       if (p.comboTimer === 0) p.comboCount = 0;
     }
 
-    p.auraActive = p.surge >= p.maxSurge;
+    p.auraActive = p.surge >= p.maxSurge || p.state === 'victory';
 
     if (p.stateTimer > 0) {
       p.stateTimer = Math.max(0, p.stateTimer - dt);
@@ -423,9 +437,9 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
         const effId = fCfg.specialEffectId || 'lightning_storm';
         const bigBlackout = ['blackout_tesla_cage', 'emp_dome', 'supernova_burst'].includes(effId);
         room.blackout = bigBlackout ? 0.94 : 0.72;
-        // Dramatic cinematic slow-motion Thunder Shot (0.28x recovering smoothly over ~0.85s!)
-        room.timeScale = 0.28;
-        room.hitstopTimer = 0.085;
+        // Dramatic cinematic slow-motion Thunder Shot (0.25x recovering smoothly over ~0.85s!)
+        room.timeScale = 0.25;
+        room.hitstopTimer = 0.095;
         emitEvent(room, {
           type: 'special_start',
           attackerSlot: slot,
@@ -618,7 +632,7 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
 
         room.hitstopTimer = isSpecial ? 0.095 : heavy ? 0.075 : 0.036;
         if (isSpecial) {
-          room.timeScale = 0.28;
+          room.timeScale = 0.25;
         }
 
         const slangText = isSpecial

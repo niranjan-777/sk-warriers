@@ -397,27 +397,31 @@ export function updateHumanoidAnimation(
     rUpX = -0.15;
     rKneeX = 0.4;
   } else if (state === 'victory') {
-    // True sky-high fist-pump cheer with real Y-axis elbow bends for T-pose/A-pose FBX rigs!
-    const p = Math.sin(t * 7.5);
-    rootYOffset = Math.abs(p) * 0.085;
-    hipsRy = Math.sin(t * 3.2) * 0.2;
-    spineRx = -0.1;
-    spineRy = Math.sin(t * 3.2) * 0.14;
-    headRx = -0.18;
-    rArmX = -0.25;
-    rArmZ = rRaiseZ + p * 0.16;
-    rForeX = -0.22;
-    rForeY = 0.65;
-    lArmX = -0.25;
-    lArmZ = lRaiseZ - p * 0.16;
-    lForeX = -0.22;
-    lForeY = -0.65;
-    lUpX = -0.14;
-    lKneeX = 0.22 + Math.abs(p) * 0.14;
-    rUpX = 0.14;
-    rKneeX = 0.22 + Math.abs(p) * 0.14;
+    // High-energy 2-second South Indian Mass Victory Dance (bouncy footwork, hip groove & sky-high fist pumps!)
+    const beat = t * 10.4;
+    const bounce = Math.abs(Math.sin(beat));
+    const sway = Math.sin(beat * 0.5);
+    rootYOffset = bounce * 0.11;
+    hipsRy = sway * 0.34;
+    hipsRz = sway * 0.12;
+    spineRx = -0.08 + bounce * 0.08;
+    spineRy = -sway * 0.28;
+    headRx = -0.14 + Math.sin(beat) * 0.1;
+    headRy = sway * 0.16;
+    rArmX = -0.26;
+    rArmZ = rRaiseZ + Math.sin(beat) * 0.22;
+    rForeX = -0.2;
+    rForeY = 0.78 + sway * 0.24;
+    lArmX = -0.26;
+    lArmZ = lRaiseZ - Math.sin(beat) * 0.22;
+    lForeX = -0.2;
+    lForeY = -0.78 + sway * 0.24;
+    lUpX = -0.22 - Math.max(0, sway) * 0.34;
+    lKneeX = 0.32 + bounce * 0.3;
+    rUpX = -0.22 - Math.max(0, -sway) * 0.34;
+    rKneeX = 0.32 + bounce * 0.3;
   } else if (state === 'aura_walk') {
-    // Slow swagger hero walk with shoulder roll & power fists
+    // Slow swagger hero walk with shoulder roll & power surge
     const w = Math.sin(t * 6.5);
     rootYOffset = Math.abs(w) * 0.045;
     hipsRy = w * 0.26;
@@ -436,6 +440,49 @@ export function updateHumanoidAnimation(
     rArmX = -w * 0.35 - 0.18;
     rArmZ = rBaseDrop - 0.28;
     rForeX = -0.55;
+  } else if (state === 'whip_spin') {
+    // Rapid overhead & side electric whip flourish with agile side-step bounce
+    const spin = t * 13.5;
+    const step = Math.sin(t * 6.8);
+    rootYOffset = Math.abs(step) * 0.065;
+    hipsRy = 0.35 + Math.sin(spin * 0.5) * 0.28;
+    hipsRz = step * 0.08;
+    spineRx = 0.1;
+    spineRy = -0.25 + Math.cos(spin * 0.5) * 0.32;
+    headRx = -0.06;
+    headRy = -step * 0.18;
+    rArmX = -1.25 + Math.sin(spin) * 0.65;
+    rArmZ = rRaiseZ * 0.55 + Math.cos(spin) * 0.42;
+    rForeX = -0.35 + Math.sin(spin + 0.8) * 0.3;
+    rForeY = 0.55;
+    lArmX = -0.82;
+    lArmZ = -lBaseDrop + 0.34;
+    lForeX = -1.28;
+    lUpX = -0.28 - Math.max(0, step) * 0.3;
+    lKneeX = 0.42 + Math.abs(step) * 0.2;
+    rUpX = 0.24 - Math.max(0, -step) * 0.3;
+    rKneeX = 0.38 + Math.abs(step) * 0.2;
+  } else if (state === 'boss_stance') {
+    // Heavy towering boss stance: wide planted legs, shield brace slam & chest roar
+    const breath = Math.sin(t * 4.2);
+    const pulse = Math.sin(t * 8.4);
+    rootYOffset = -0.08 + Math.abs(breath) * 0.035;
+    hipsRy = 0.18 + breath * 0.08;
+    spineRx = 0.12 - breath * 0.08;
+    spineRy = -0.14;
+    headRx = 0.06 - breath * 0.08;
+    lArmX = -1.12 + pulse * 0.08;
+    lArmZ = -lBaseDrop + 0.48;
+    lForeX = -1.35;
+    lForeY = -0.58;
+    rArmX = -0.55 + breath * 0.18;
+    rArmZ = rBaseDrop - 0.38;
+    rForeX = -1.05;
+    rForeY = 0.42;
+    lUpX = -0.34;
+    lKneeX = 0.54;
+    rUpX = 0.3;
+    rKneeX = 0.48;
   } else if (state === 'mass_step_dance') {
     // Energetic Tollywood mass hook step with bent Y-axis elbows (no sideways T-pose!)
     const beat = t * 9.8;

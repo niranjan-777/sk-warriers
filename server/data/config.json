@@ -3,7 +3,7 @@
   "collegeName": "SKUCET",
   "tagline": "440V High-Voltage Campus Arena • Online 1v1",
   "roundBannerPrefix": "ROUND",
-  "fightBannerText": "SHOCK ON!",
+  "fightBannerText": "FIGHT!",
   "koBannerText": "FUSE OUT!",
   "shortCircuitBannerText": "SHORT CIRCUIT K.O.!",
   "specialMoveName": "LAB VIVA PANIC",
@@ -110,7 +110,7 @@
     },
     {
       "id": "soldering_iron",
-      "name": "HV Soldering Iron",
+      "name": "High-Voltage Soldering Iron",
       "shortLabel": "Iron",
       "damageBonus": 2,
       "range": 2.25,
@@ -137,7 +137,7 @@
     },
     {
       "id": "oscilloscope_shield",
-      "name": "Oscilloscope / Transformer Shield",
+      "name": "Portable Transformer Shield",
       "shortLabel": "Shield",
       "damageBonus": 2,
       "range": 2.1,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export interface CachedModelEntry {
@@ -12,10 +13,18 @@ export interface CachedModelEntry {
 const modelCache = new Map<string, CachedModelEntry>();
 const inflightLoads = new Map<string, Promise<CachedModelEntry>>();
 
+function createGltfLoader(): GLTFLoader {
+  const loader = new GLTFLoader();
+  if (MeshoptDecoder) {
+    loader.setMeshoptDecoder(MeshoptDecoder as unknown as Parameters<GLTFLoader['setMeshoptDecoder']>[0]);
+  }
+  return loader;
+}
+
 /**
- * Loads a custom .glb/.gltf/.fbx avatar ONCE, normalizes its height to 1.85m,
- * and pins the template in memory for the entire match session so fighters
- * NEVER disappear, flicker, or re-download between rounds, hits, dashes, or KOs.
+ * Loads a custom Meshopt-compressed .glb/.gltf/.fbx avatar ONCE, normalizes its
+ * height to 1.85m, disables frustum-cull glitches on skinned meshes, and pins
+ * the template in memory for the full match so fighters NEVER disappear or revert!
  */
 export function loadAndPinModel(url: string): Promise<CachedModelEntry> {
   const cached = modelCache.get(url);
@@ -28,20 +37,25 @@ export function loadAndPinModel(url: string): Promise<CachedModelEntry> {
 
   const promise = new Promise<CachedModelEntry>((resolve, reject) => {
     const finalize = (rawScene: THREE.Group, animations: THREE.AnimationClip[]) => {
+      rawScene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(rawScene);
       const size = new THREE.Vector3();
       box.getSize(size);
       if (size.y > 0.01) {
         const s = 1.85 / size.y;
         rawScene.scale.setScalar(s);
+        rawScene.updateMatrixWorld(true);
         box.setFromObject(rawScene);
       }
       rawScene.position.y -= box.min.y;
       rawScene.userData.baseRootY = rawScene.position.y;
       rawScene.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          obj.castShadow = true;
-          obj.receiveShadow = true;
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          // Prevent procedural skeletal pose animations from being falsely frustum-culled
+          mesh.frustumCulled = false;
         }
       });
 
@@ -59,12 +73,17 @@ export function loadAndPinModel(url: string): Promise<CachedModelEntry> {
     if (isFbx) {
       new FBXLoader().load(url, (fbx) => finalize(fbx, fbx.animations || []), undefined, onError);
     } else {
-      new GLTFLoader().load(
-        url,
-        (gltf) => finalize(gltf.scene, gltf.animations || []),
-        undefined,
-        onError
-      );
+      const ready = MeshoptDecoder?.ready ?? Promise.resolve();
+      ready
+        .then(() => {
+          createGltfLoader().load(
+            url,
+            (gltf) => finalize(gltf.scene, gltf.animations || []),
+            undefined,
+            onError
+          );
+        })
+        .catch(onError);
     }
   });
 
@@ -73,12 +92,17 @@ export function loadAndPinModel(url: string): Promise<CachedModelEntry> {
 }
 
 /**
- * Returns an independent skeleton clone of a pinned model so two slots
- * or CMS preview never fight over the same bones/transforms.
+ * Returns an independent skeleton clone of a pinned model so two fighter slots,
+ * cheering crowd spectators, and CMS previews never fight over shared bone transforms.
  */
 export function instantiateCachedModel(entry: CachedModelEntry): THREE.Group {
   const cloned = cloneSkinned(entry.scene) as THREE.Group;
   cloned.userData.baseRootY = entry.scene.userData.baseRootY ?? 0;
+  cloned.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.frustumCulled = false;
+    }
+  });
   return cloned;
 }
 
@@ -87,8 +111,8 @@ export function getCachedModel(url: string): CachedModelEntry | undefined {
 }
 
 /**
- * Disposes all pinned custom models — call ONLY when explicitly leaving a room
- * or resetting CMS previews, NEVER mid-fight.
+ * Disposes unused custom models — call ONLY when explicitly leaving a match/room
+ * or resetting CMS previews, NEVER mid-fight!
  */
 export function clearModelCacheExcept(keepUrls: string[] = []) {
   const keep = new Set(keepUrls);

@@ -18,6 +18,9 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Huge raw FBX avatar zips (never push to GitHub or Railway)
+raw-avatars/
+
 # Unused duplicate model upload & local session secret
 server/uploads/models/model_1798260725588_e1e575.fbx
 server/data/.session_secret

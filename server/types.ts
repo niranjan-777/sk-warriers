@@ -46,9 +46,11 @@ export type VoiceTrigger = 'select' | 'intro' | 'attack' | 'special' | 'ko';
 
 export type IntroAnimId =
   | 'aura_walk'
+  | 'whip_spin'
   | 'mass_step_dance'
   | 'electric_power_up'
   | 'thunder_drop'
+  | 'boss_stance'
   | 'shadow_boxing'
   | 'dappu_groove'
   | 'hero_salute';
@@ -236,6 +238,7 @@ export interface CombatEvent {
   text?: string;
   heavy?: boolean;
   shortCircuit?: boolean;
+  isMatchStart?: boolean;
   timestamp: number;
 }
 

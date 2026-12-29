@@ -21,12 +21,152 @@ function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+interface MassBeatPattern {
+  bpm: number;
+  subFreqStart: number;
+  subFreqEnd: number;
+  kick: number[];
+  dappu: number[];
+  teenmar: number[];
+  notes: number[];
+  wave: OscillatorType;
+  dropAtStep: number;
+  bassBoostDb: number;
+}
+
 /**
- * Dual-Voice & Customizable FX Arcade Audio Engine:
- * Every uploaded MP3/WAV clip & special SFX routes through a customizable per-fighter
- * Web Audio pipeline:
- *   Source (pitchRate) -> Bass Low-Shelf (120Hz, dB) -> Presence -> Distortion ->
- *   Dry/Echo (Delay + Feedback) + Reverb (procedural IR Convolver) -> Compressor -> Volume
+ * 8 unique, royalty-free 2-second high-bass South Indian mass entry patterns
+ * (dappu/teenmar drums, booming 808 sub-bass kick, nadaswaram/electric synth rise & thunder crackle).
+ */
+const MASS_BEAT_PATTERNS: Record<string, MassBeatPattern> = {
+  rajesh: {
+    // Aura Walk + Power Surge: heroic dappu march + rising electric power chord
+    bpm: 150,
+    subFreqStart: 138,
+    subFreqEnd: 38,
+    kick: [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1],
+    dappu: [0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 1],
+    teenmar: [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1],
+    notes: [146.83, 0, 146.83, 0, 174.61, 0, 196.0, 0, 220.0, 0, 261.63, 0, 293.66, 293.66, 0, 329.63],
+    wave: 'sawtooth',
+    dropAtStep: 12,
+    bassBoostDb: 13,
+  },
+  vani: {
+    // Electric Whip Spin: rapid hyper-teenmar percussion + bright whip-crack arpeggio
+    bpm: 164,
+    subFreqStart: 148,
+    subFreqEnd: 44,
+    kick: [1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+    dappu: [0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1],
+    teenmar: [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1],
+    notes: [220.0, 261.63, 329.63, 0, 392.0, 329.63, 440.0, 0, 392.0, 440.0, 493.88, 0, 523.25, 0, 659.25, 0],
+    wave: 'square',
+    dropAtStep: 14,
+    bassBoostDb: 10,
+  },
+  dude: {
+    // Mass Step Dance: bouncy Tollywood hook-step dappu groove + heavy offbeat sub stomp
+    bpm: 152,
+    subFreqStart: 130,
+    subFreqEnd: 34,
+    kick: [1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1],
+    dappu: [0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1],
+    teenmar: [1, 0, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1],
+    notes: [164.81, 0, 196.0, 220.0, 0, 246.94, 220.0, 196.0, 164.81, 0, 220.0, 246.94, 293.66, 0, 329.63, 0],
+    wave: 'sawtooth',
+    dropAtStep: 12,
+    bassBoostDb: 14,
+  },
+  shahsa: {
+    // Thunder Drop Pose: dramatic dhol build -> seismic sub-bass thunder drop
+    bpm: 142,
+    subFreqStart: 122,
+    subFreqEnd: 30,
+    kick: [1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1],
+    dappu: [0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1],
+    teenmar: [0, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0],
+    notes: [110.0, 0, 123.47, 0, 130.81, 146.83, 164.81, 174.61, 196.0, 220.0, 246.94, 261.63, 110.0, 0, 164.81, 0],
+    wave: 'sawtooth',
+    dropAtStep: 12,
+    bassBoostDb: 15,
+  },
+  babaie: {
+    // Heavy Boss Stance: massive slow war-drums + towering low brass fifths
+    bpm: 124,
+    subFreqStart: 108,
+    subFreqEnd: 28,
+    kick: [1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1],
+    dappu: [0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0],
+    teenmar: [1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1],
+    notes: [98.0, 0, 0, 146.83, 98.0, 0, 116.54, 0, 130.81, 0, 146.83, 0, 98.0, 0, 196.0, 0],
+    wave: 'sawtooth',
+    dropAtStep: 12,
+    bassBoostDb: 16,
+  },
+  ammu: {
+    // Dynamic Mass Beat Dance: high-energy festival teenmar + sparkling hook melody
+    bpm: 168,
+    subFreqStart: 145,
+    subFreqEnd: 42,
+    kick: [1, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1],
+    dappu: [0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1],
+    teenmar: [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 1, 1],
+    notes: [196.0, 0, 220.0, 246.94, 293.66, 0, 329.63, 293.66, 246.94, 293.66, 329.63, 392.0, 440.0, 0, 392.0, 493.88],
+    wave: 'triangle',
+    dropAtStep: 12,
+    bassBoostDb: 11,
+  },
+  chakri: {
+    // High-Speed Shadow Box: machine-gun combo dappu flurries + punching synth stabs
+    bpm: 160,
+    subFreqStart: 136,
+    subFreqEnd: 38,
+    kick: [1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1],
+    dappu: [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1],
+    teenmar: [1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1],
+    notes: [174.61, 174.61, 0, 207.65, 233.08, 0, 261.63, 233.08, 174.61, 207.65, 233.08, 261.63, 311.13, 0, 349.23, 0],
+    wave: 'square',
+    dropAtStep: 12,
+    bassBoostDb: 12,
+  },
+  babu: {
+    // Heroic Aura Walk: regal anthem brass fanfare + grand dappu procession
+    bpm: 144,
+    subFreqStart: 132,
+    subFreqEnd: 34,
+    kick: [1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1],
+    dappu: [0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1],
+    teenmar: [1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1],
+    notes: [146.83, 0, 220.0, 0, 196.0, 0, 174.61, 196.0, 220.0, 0, 261.63, 293.66, 329.63, 0, 293.66, 0],
+    wave: 'sawtooth',
+    dropAtStep: 12,
+    bassBoostDb: 14,
+  },
+};
+
+const PATTERN_LIST = Object.values(MASS_BEAT_PATTERNS);
+
+function resolveBeatPattern(fighter?: FighterConfig): MassBeatPattern {
+  if (!fighter) return MASS_BEAT_PATTERNS.rajesh;
+  const direct = MASS_BEAT_PATTERNS[fighter.id.toLowerCase()];
+  if (direct) return direct;
+  const byName = MASS_BEAT_PATTERNS[fighter.name.trim().toLowerCase()];
+  if (byName) return byName;
+  // Deterministic pattern for any newly created custom fighter in /dev-admin
+  let hash = 0;
+  for (let i = 0; i < fighter.id.length; i++) {
+    hash = (hash * 31 + fighter.id.charCodeAt(i)) >>> 0;
+  }
+  return PATTERN_LIST[hash % PATTERN_LIST.length];
+}
+
+/**
+ * High-Clarity Arcade Audio Engine (100% Decoupled from Graphics Quality):
+ * - Custom 2-second royalty-free South Indian Mass Entry Beat Synthesizer per fighter
+ * - Optional uploaded .mp3/.wav intro song override per fighter
+ * - Every voice clip & uploaded audio routes through a 120Hz Low-Shelf Bass Boost +
+ *   Light Dynamics Compressor pipeline so audio stays full-clarity even on LOW graphics.
  */
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -40,6 +180,8 @@ class AudioEngine {
   private bgmStep = 0;
   private audioCache = new Map<string, AudioBuffer>();
   private introSource: AudioBufferSourceNode | null = null;
+  private introBusGain: GainNode | null = null;
+  private introScheduledNodes: AudioScheduledSourceNode[] = [];
   private introFadeTimer: number | null = null;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
   private activeSfxSource: AudioBufferSourceNode | null = null;
@@ -56,7 +198,7 @@ class AudioEngine {
       this.masterGain.connect(this.ctx.destination);
 
       this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = 0.22;
+      this.bgmGain.gain.value = 0.2;
       this.bgmGain.connect(this.masterGain);
 
       // Procedural stadium/hall impulse response for Reverb FX slider
@@ -141,13 +283,23 @@ class AudioEngine {
     }
   }
 
+  /**
+   * Routes voice & intro clips through 120 Hz low-shelf bass boost + presence +
+   * optional grit/echo/reverb + light DynamicsCompressor for clear mobile playback.
+   */
   private connectFxChain(
-    src: AudioBufferSourceNode,
+    src: AudioNode,
     fx: AudioFxSettings,
-    destGain: GainNode | AudioNode
+    destGain: GainNode | AudioNode,
+    isBufferSrc = false
   ) {
     if (!this.ctx) return;
-    src.playbackRate.value = Math.max(0.6, Math.min(1.5, fx.pitchRate));
+    if (isBufferSrc && 'playbackRate' in src) {
+      (src as AudioBufferSourceNode).playbackRate.value = Math.max(
+        0.6,
+        Math.min(1.5, fx.pitchRate)
+      );
+    }
 
     const lowShelf = this.ctx.createBiquadFilter();
     lowShelf.type = 'lowshelf';
@@ -167,7 +319,9 @@ class AudioEngine {
     const comp = this.ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.knee.value = 14;
-    comp.ratio.value = 4.2;
+    comp.ratio.value = 4.0;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.14;
 
     const outGain = this.ctx.createGain();
     outGain.gain.value = Math.max(0.05, Math.min(1.8, fx.volume));
@@ -226,7 +380,7 @@ class AudioEngine {
 
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
-      this.connectFxChain(src, fx, this.masterGain);
+      this.connectFxChain(src, fx, this.masterGain, true);
       if (channel === 'voice') {
         this.activeVoiceSource = src;
         src.onended = () => {
@@ -285,7 +439,23 @@ class AudioEngine {
     }
   }
 
+  private duckBgm(durSec: number) {
+    if (!this.bgmGain || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.bgmGain.gain.cancelScheduledValues(now);
+    this.bgmGain.gain.setTargetAtTime(0.015, now, 0.03);
+    this.bgmGain.gain.setTargetAtTime(0.2, now + Math.max(0.4, durSec - 0.15), 0.12);
+  }
+
+  private restoreBgm() {
+    if (!this.bgmGain || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.bgmGain.gain.cancelScheduledValues(now);
+    this.bgmGain.gain.setTargetAtTime(0.2, now, 0.08);
+  }
+
   public stopIntroSong() {
+    this.restoreBgm();
     if (this.introFadeTimer !== null) {
       window.clearTimeout(this.introFadeTimer);
       this.introFadeTimer = null;
@@ -298,18 +468,256 @@ class AudioEngine {
       }
       this.introSource = null;
     }
+    if (this.introBusGain && this.ctx) {
+      try {
+        const now = this.ctx.currentTime;
+        this.introBusGain.gain.cancelScheduledValues(now);
+        this.introBusGain.gain.setTargetAtTime(0.0001, now, 0.015);
+      } catch {
+        // ignore
+      }
+      this.introBusGain = null;
+    }
+    for (const node of this.introScheduledNodes) {
+      try {
+        node.stop();
+      } catch {
+        // already ended
+      }
+    }
+    this.introScheduledNodes = [];
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
   }
 
   /**
-   * Plays a character's custom intro song (up to maxSec, default 5s) with smooth fade-out.
-   * Respects per-fighter audio FX (bass boost, echo, reverb, distortion, volume).
+   * Synthesizes a unique, royalty-free 2-second high-bass South Indian Mass Entry / Victory beat
+   * (punchy dappu/teenmar drums, booming sub-bass kick, electric synth rise & thunder crackle)
+   * tailored per fighter via Web Audio API. Zero copyrighted audio; 100% crisp on LOW quality!
+   */
+  public playMassEntryBeat(
+    fighter?: FighterConfig,
+    durationSec = 2.0,
+    mode: 'intro' | 'victory' = 'intro'
+  ): boolean {
+    this.stopIntroSong();
+    if (this.muted) return false;
+    this.ensureUnlocked();
+    if (!this.ctx || !this.masterGain) return false;
+
+    const ctx = this.ctx;
+    const pat = resolveBeatPattern(fighter);
+    const dur = Math.max(1.5, Math.min(4.0, durationSec));
+    const now = ctx.currentTime + 0.01;
+    const pitchMult = mode === 'victory' ? 1.122 : 1.0; // celebratory +2 semitone lift on victory
+    this.duckBgm(dur);
+
+    // Master bus for this mass beat: 120Hz Low-Shelf Bass Boost + Light Compressor + clean fade-out
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(mode === 'victory' ? 0.72 : 0.9, now);
+    bus.gain.setValueAtTime(mode === 'victory' ? 0.72 : 0.9, now + Math.max(0.4, dur - 0.24));
+    bus.gain.linearRampToValueAtTime(0.0001, now + dur);
+
+    const lowShelf = ctx.createBiquadFilter();
+    lowShelf.type = 'lowshelf';
+    lowShelf.frequency.value = 120;
+    lowShelf.gain.value = Math.max(8, Math.min(18, fighter?.audioFx?.bassBoostDb ?? pat.bassBoostDb));
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 12;
+    comp.ratio.value = 4.2;
+
+    bus.connect(lowShelf);
+    lowShelf.connect(comp);
+    comp.connect(this.masterGain);
+    this.introBusGain = bus;
+
+    const scheduled: AudioScheduledSourceNode[] = [];
+    const totalSteps = 16;
+    const stepDur = dur / totalSteps;
+
+    for (let i = 0; i < totalSteps; i++) {
+      const t = now + i * stepDur;
+
+      // 1) Heavy Sub-Bass 808 / Dhol Kick
+      if (pat.kick[i]) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        const punch = i === pat.dropAtStep ? 1.32 : 1.0;
+        osc.frequency.setValueAtTime(pat.subFreqStart * punch, t);
+        osc.frequency.exponentialRampToValueAtTime(pat.subFreqEnd, t + Math.min(0.18, stepDur * 1.45));
+        g.gain.setValueAtTime(i === pat.dropAtStep ? 0.85 : 0.62, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.22, stepDur * 1.65));
+        osc.connect(g);
+        g.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.24);
+        scheduled.push(osc);
+      }
+
+      // 2) Punchy South Indian Dappu Skin Hit (sharp high-tension slap + resonant pitch bend)
+      if (pat.dappu[i]) {
+        const dOsc = ctx.createOscillator();
+        const dGain = ctx.createGain();
+        dOsc.type = 'triangle';
+        const base = (i % 4 === 2 ? 440 : 340) * (mode === 'victory' ? 1.08 : 1.0);
+        dOsc.frequency.setValueAtTime(base, t);
+        dOsc.frequency.exponentialRampToValueAtTime(145, t + 0.068);
+        dGain.gain.setValueAtTime(0.36, t);
+        dGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+        dOsc.connect(dGain);
+        dGain.connect(bus);
+        dOsc.start(t);
+        dOsc.stop(t + 0.085);
+        scheduled.push(dOsc);
+
+        if (this.noiseBuffer) {
+          const slap = ctx.createBufferSource();
+          slap.buffer = this.noiseBuffer;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 2350;
+          bp.Q.value = 2.0;
+          const sg = ctx.createGain();
+          sg.gain.setValueAtTime(0.26, t);
+          sg.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+          slap.connect(bp);
+          bp.connect(sg);
+          sg.connect(bus);
+          slap.start(t, (i * 0.03) % 0.2, 0.05);
+          scheduled.push(slap);
+        }
+      }
+
+      // 3) Crisp Teenmar Metallic Rim / Tasha Accent
+      if (pat.teenmar[i] && this.noiseBuffer) {
+        const rim = ctx.createBufferSource();
+        rim.buffer = this.noiseBuffer;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 4200;
+        const rg = ctx.createGain();
+        rg.gain.setValueAtTime(i % 2 === 0 ? 0.16 : 0.11, t);
+        rg.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+        rim.connect(hp);
+        hp.connect(rg);
+        rg.connect(bus);
+        rim.start(t, (i * 0.025) % 0.2, 0.04);
+        scheduled.push(rim);
+      }
+
+      // 4) Tailored Electric / Nadaswaram Mass Synth Riff
+      const freq = pat.notes[i];
+      if (freq > 0) {
+        const osc = ctx.createOscillator();
+        const filt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = pat.wave;
+        osc.frequency.setValueAtTime(freq * pitchMult, t);
+        osc.frequency.linearRampToValueAtTime(freq * pitchMult * 1.018, t + stepDur * 0.85);
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(1600 + i * 110, t);
+        filt.Q.value = 3.2;
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.24, t + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.001, t + stepDur * 1.25);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(bus);
+        osc.start(t);
+        osc.stop(t + stepDur * 1.32);
+        scheduled.push(osc);
+      }
+    }
+
+    // 5) Electric Synth Riser Sweeping into the Climax Drop
+    const dropTime = now + pat.dropAtStep * stepDur;
+    const riser = ctx.createOscillator();
+    const riserFilt = ctx.createBiquadFilter();
+    const riserGain = ctx.createGain();
+    riser.type = 'sawtooth';
+    riser.frequency.setValueAtTime(110 * pitchMult, now);
+    riser.frequency.exponentialRampToValueAtTime(660 * pitchMult, dropTime);
+    riserFilt.type = 'bandpass';
+    riserFilt.frequency.setValueAtTime(420, now);
+    riserFilt.frequency.exponentialRampToValueAtTime(2800, dropTime);
+    riserFilt.Q.value = 2.4;
+    riserGain.gain.setValueAtTime(0.02, now);
+    riserGain.gain.linearRampToValueAtTime(0.18, dropTime - 0.04);
+    riserGain.gain.exponentialRampToValueAtTime(0.001, dropTime + 0.14);
+    riser.connect(riserFilt);
+    riserFilt.connect(riserGain);
+    riserGain.connect(bus);
+    riser.start(now);
+    riser.stop(dropTime + 0.16);
+    scheduled.push(riser);
+
+    // 6) Signature High-Voltage Thunder Crackle at the Climax Drop
+    if (this.noiseBuffer) {
+      const crackle = ctx.createBufferSource();
+      crackle.buffer = this.noiseBuffer;
+      const cFilt = ctx.createBiquadFilter();
+      cFilt.type = 'bandpass';
+      cFilt.frequency.setValueAtTime(3400, dropTime);
+      cFilt.frequency.exponentialRampToValueAtTime(950, dropTime + 0.34);
+      cFilt.Q.value = 1.5;
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.32, dropTime);
+      cg.gain.exponentialRampToValueAtTime(0.001, dropTime + 0.36);
+      crackle.connect(cFilt);
+      cFilt.connect(cg);
+      cg.connect(bus);
+      crackle.start(dropTime, 0.04, 0.38);
+      scheduled.push(crackle);
+    }
+
+    this.introScheduledNodes = scheduled;
+    this.introFadeTimer = window.setTimeout(() => {
+      if (this.introBusGain === bus) {
+        this.introBusGain = null;
+        this.introScheduledNodes = [];
+      }
+    }, (dur + 0.15) * 1000);
+    return true;
+  }
+
+  /**
+   * Plays either the fighter's uploaded custom intro MP3/WAV (if configured in /dev-admin)
+   * OR their unique synthesized 2-second South Indian mass entry beat!
+   */
+  public async playFighterEntryTrack(
+    fighter: FighterConfig | undefined,
+    maxSec?: number
+  ): Promise<boolean> {
+    if (this.muted) return false;
+    const dur = Math.max(1.5, Math.min(10, maxSec ?? fighter?.introSongDurationSec ?? 2));
+    if (fighter?.introSongUrl) {
+      const ok = await this.playIntroSong(fighter.introSongUrl, dur, fighter.audioFx);
+      if (ok) return true;
+    }
+    return this.playMassEntryBeat(fighter, Math.min(dur, 2.2), 'intro');
+  }
+
+  /** Plays celebratory 2-second victory mass beat (custom MP3 if set, else bright victory beat synth). */
+  public async playFighterVictoryTrack(fighter: FighterConfig | undefined): Promise<boolean> {
+    if (this.muted) return false;
+    if (fighter?.introSongUrl) {
+      const ok = await this.playIntroSong(fighter.introSongUrl, 2.0, fighter.audioFx);
+      if (ok) return true;
+    }
+    return this.playMassEntryBeat(fighter, 2.0, 'victory');
+  }
+
+  /**
+   * Plays a character's uploaded custom intro song (default 2s, configurable 2-10s) with fade-out.
+   * Respects per-fighter audio FX (120Hz bass boost, compressor, echo, reverb, distortion, volume).
    */
   public async playIntroSong(
     url: string,
-    maxSec = 5,
+    maxSec = 2,
     fxOverride?: Partial<AudioFxSettings>
   ): Promise<boolean> {
     this.stopIntroSong();
@@ -327,18 +735,22 @@ class AudioEngine {
       const fadeGain = this.ctx.createGain();
       const now = this.ctx.currentTime;
       const dur = Math.max(1.5, Math.min(10, maxSec));
+      this.duckBgm(dur);
       fadeGain.gain.setValueAtTime(0.92, now);
-      fadeGain.gain.setValueAtTime(0.92, now + Math.max(0.5, dur - 0.55));
+      fadeGain.gain.setValueAtTime(0.92, now + Math.max(0.4, dur - 0.35));
       fadeGain.gain.linearRampToValueAtTime(0.001, now + dur);
 
-      // Route through the full customizable FX chain (Bass, Pitch, Echo, Reverb, Distortion, Volume!)
-      this.connectFxChain(src, fx, fadeGain);
+      this.connectFxChain(src, fx, fadeGain, true);
       fadeGain.connect(this.masterGain);
       src.start(now);
       src.stop(now + dur + 0.05);
       this.introSource = src;
+      this.introBusGain = fadeGain;
       this.introFadeTimer = window.setTimeout(() => {
-        if (this.introSource === src) this.introSource = null;
+        if (this.introSource === src) {
+          this.introSource = null;
+          this.introBusGain = null;
+        }
       }, (dur + 0.1) * 1000);
       return true;
     } catch {
@@ -352,10 +764,8 @@ class AudioEngine {
     this.ensureUnlocked();
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    // Crackling lightning snap
     this.playNoiseBurst(0.28, 3400, 0.42);
     this.playElectricZap(0.55);
-    // Rolling sub-bass thunder rumble
     const sub = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     sub.type = 'sawtooth';
@@ -557,7 +967,7 @@ class AudioEngine {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(118, now);
         osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
-        g.gain.setValueAtTime(0.45, now);
+        g.gain.setValueAtTime(0.42, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
         osc.connect(g);
         g.connect(this.bgmGain);
@@ -571,7 +981,7 @@ class AudioEngine {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(idx % 4 === 2 ? 520 : 390, now);
         osc.frequency.exponentialRampToValueAtTime(190, now + 0.055);
-        g.gain.setValueAtTime(0.2, now);
+        g.gain.setValueAtTime(0.18, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
         osc.connect(g);
         g.connect(this.bgmGain);
@@ -587,7 +997,7 @@ class AudioEngine {
         osc.frequency.value = bass[idx];
         filter.type = 'lowpass';
         filter.frequency.value = 460;
-        g.gain.setValueAtTime(0.18, now);
+        g.gain.setValueAtTime(0.16, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
         osc.connect(filter);
         filter.connect(g);

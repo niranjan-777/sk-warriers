@@ -61,6 +61,7 @@ interface ArenaCanvasProps {
   spotlightHero?: boolean;
   spotlightFighterId?: string;
   spotlightAnim?: import('../types').FighterAnimState;
+  spotlightSlideDir?: -1 | 0 | 1;
   onSceneReady?: () => void;
   onImpactFlash?: (heavy: boolean) => void;
   onAutoDowngrade?: () => void;
@@ -80,6 +81,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   spotlightHero = false,
   spotlightFighterId,
   spotlightAnim,
+  spotlightSlideDir = 0,
   onSceneReady,
   onImpactFlash,
   onAutoDowngrade,
@@ -99,6 +101,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
     setDangerPulse(0);
   }, [sessionNonce]);
 
+  const mirrorX = !lobbyShowcase && !spotlightHero && mySlot === 1;
+  const xSign = mirrorX ? -1 : 1;
+
   useEffect(() => {
     const newBursts: ActiveBurst[] = [];
     for (const evt of incomingEvents) {
@@ -108,10 +113,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         seenEvents.current = new Set(Array.from(seenEvents.current).slice(-50));
       }
 
-      if (evt.type === 'hit' || evt.type === 'counter_shock') {
+      if (evt.type === 'round_intro' && evt.isMatchStart) {
+        // Side-by-side match-start electrical power-up spark bursts on BOTH fighters!
+        const p0Color = fighters.find((f) => f.id === roomStateRef.current?.players[0]?.fighterId)?.arcColor || '#22d3ee';
+        const p1Color = fighters.find((f) => f.id === roomStateRef.current?.players[1]?.fighterId)?.arcColor || '#facc15';
+        const px0 = (roomStateRef.current?.players[0]?.x ?? -2.15) * xSign;
+        const px1 = (roomStateRef.current?.players[1]?.x ?? 2.15) * xSign;
+        newBursts.push(
+          { id: evt.id * 10 + 1, x: px0, y: 1.05, color: p0Color, heavy: true, age: 0, maxAge: 0.75 },
+          { id: evt.id * 10 + 2, x: px1, y: 1.05, color: p1Color, heavy: true, age: 0, maxAge: 0.75 }
+        );
+        shakeRef.current = Math.max(shakeRef.current, 0.55);
+      } else if (evt.type === 'hit' || evt.type === 'counter_shock') {
         shakeRef.current = Math.max(shakeRef.current, evt.heavy ? 1.15 : 0.48);
         if (evt.heavy) {
-          tiltRef.current = (evt.attackerSlot === 0 ? 1 : -1) * 0.048;
+          tiltRef.current = (evt.attackerSlot === 0 ? 1 : -1) * xSign * 0.048;
           setDangerPulse(Date.now());
           onImpactFlash?.(true);
         } else {
@@ -119,7 +135,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
         newBursts.push({
           id: evt.id,
-          x: evt.x,
+          x: evt.x * xSign,
           y: evt.y,
           color: evt.color || '#22d3ee',
           heavy: Boolean(evt.heavy),
@@ -130,7 +146,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         shakeRef.current = Math.max(shakeRef.current, 0.28);
         newBursts.push({
           id: evt.id,
-          x: evt.x,
+          x: evt.x * xSign,
           y: evt.y,
           color: '#fde047',
           heavy: false,
@@ -140,9 +156,9 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       } else if (evt.type === 'dash' || evt.type === 'special_start') {
         newBursts.push({
           id: evt.id,
-          x: evt.x,
+          x: evt.x * xSign,
           y: evt.y,
-          targetX: evt.targetX,
+          targetX: evt.targetX !== undefined ? evt.targetX * xSign : undefined,
           color: evt.color || '#22d3ee',
           heavy: evt.type === 'special_start',
           specialEffectId: evt.type === 'special_start' ? evt.specialEffectId : undefined,
@@ -157,12 +173,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
       } else if (evt.type === 'ko') {
         shakeRef.current = 1.9;
-        tiltRef.current = 0.065;
+        tiltRef.current = 0.065 * xSign;
         setDangerPulse(Date.now());
         onImpactFlash?.(true);
         newBursts.push({
           id: evt.id,
-          x: evt.x,
+          x: evt.x * xSign,
           y: evt.y,
           color: evt.color || '#22d3ee',
           heavy: true,
@@ -178,7 +194,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       const cap = quality.level === 'low' ? 6 : 12;
       setBursts((prev) => [...prev.slice(-cap), ...newBursts]);
     }
-  }, [incomingEvents, onImpactFlash, quality.level]);
+  }, [incomingEvents, onImpactFlash, quality.level, xSign, fighters, roomStateRef]);
 
   useEffect(() => {
     if (!dangerPulse) return;
@@ -249,12 +265,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         dustCount={quality.dustCount}
       />
 
-      {/* Cloned real 3D student avatar cheering crowd (ZERO stick figures!) */}
+      {/* Cloned real 3D student avatar cheering crowd (4-6 instances, ZERO stick figures!) */}
       {!spotlightHero && (
         <SpectatorCrowd
           fighters={fighters}
           excitePulse={dangerPulse}
-          isLowQuality={quality.level === 'low'}
+          qualityLevel={quality.level}
         />
       )}
 
@@ -282,10 +298,11 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       <FightCamera
         roomStateRef={roomStateRef}
-        p0x={p0?.x ?? -1.9}
+        p0x={p0?.x ?? -2.15}
         p0y={p0?.y ?? 0}
-        p1x={p1?.x ?? 1.9}
+        p1x={p1?.x ?? 2.15}
         p1y={p1?.y ?? 0}
+        mirrorX={mirrorX}
         shakeRef={shakeRef}
         tiltRef={tiltRef}
         specialFocusRef={specialFocusRef}
@@ -294,13 +311,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         spotlightHero={spotlightHero}
       />
 
-      {/* Spotlight Hero Fighter when swiping inside Character Select */}
+      {/* Spotlight Hero Fighter sliding onto pedestal inside Character Select */}
       {spotlightHero && heroFighter && (
         <Fighter3D
           key={`hero-${heroFighter.id}`}
           config={heroFighter}
           positionOverride={[-1.0, 0.16, 0]}
           facingOverride={1}
+          slideInDir={spotlightSlideDir}
           previewPose={spotlightAnim || heroFighter.introAnimId || 'aura_walk'}
           showSpeechBubble={false}
           allowCustomModel={true}
@@ -317,6 +335,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           slot={0}
           positionOverride={[-1.55, 0, 0]}
           facingOverride={1}
+          mirrorX={mirrorX}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 0}
           allowCustomModel={true}
@@ -333,6 +352,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           slot={1}
           positionOverride={[1.55, 0, 0]}
           facingOverride={-1}
+          mirrorX={mirrorX}
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 1}
           allowCustomModel={true}

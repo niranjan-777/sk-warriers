@@ -229,7 +229,13 @@ const sanitizeAssetUrl = (u: unknown): string | null => {
   if (typeof u !== 'string') return null;
   const trimmed = u.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith('/uploads/') || /^https?:\/\//i.test(trimmed)) return trimmed.slice(0, 300);
+  if (
+    trimmed.startsWith('/uploads/') ||
+    trimmed.startsWith('/models/') ||
+    /^https?:\/\//i.test(trimmed)
+  ) {
+    return trimmed.slice(0, 300);
+  }
   return null;
 };
 
@@ -328,9 +334,11 @@ app.post('/api/admin/fighters', requireAdmin, (req, res) => {
     const validEffects = new Set(SPECIAL_EFFECTS.map((e) => e.id));
     const validIntroAnims = new Set([
       'aura_walk',
+      'whip_spin',
       'mass_step_dance',
       'electric_power_up',
       'thunder_drop',
+      'boss_stance',
       'shadow_boxing',
       'dappu_groove',
       'hero_salute',
@@ -342,7 +350,7 @@ app.post('/api/admin/fighters', requireAdmin, (req, res) => {
     f.weaponId = validWeapons.has(f.weaponId) ? f.weaponId : 'tesla_gauntlets';
     f.specialEffectId = f.specialEffectId && validEffects.has(f.specialEffectId) ? f.specialEffectId : 'lightning_storm';
     f.introAnimId = f.introAnimId && validIntroAnims.has(f.introAnimId) ? f.introAnimId : 'aura_walk';
-    f.introSongDurationSec = clampNum(f.introSongDurationSec, 2, 10, 5);
+    f.introSongDurationSec = clampNum(f.introSongDurationSec, 2, 10, 2);
     f.customModelUrl = sanitizeAssetUrl(f.customModelUrl);
     f.customHeadModelUrl = sanitizeAssetUrl(f.customHeadModelUrl);
     f.customFaceTextureUrl = sanitizeAssetUrl(f.customFaceTextureUrl);
@@ -691,13 +699,19 @@ io.on('connection', (socket) => {
   });
 });
 
-// Authoritative 60Hz simulation loop, emitting snapshots at 20Hz (cuts mobile bandwidth/CPU while 60fps lerp stays silky)
+// Authoritative 60Hz simulation loop using real elapsed delta time (prevents OS timer drift!)
+// Emits snapshots at ~20Hz to keep mobile bandwidth/CPU light while 60fps client lerp stays silky.
 const SIM_TICK_MS = 1000 / 60;
-let tickCounter = 0;
+let lastTickMs = Date.now();
+let emitAccumulator = 0;
 setInterval(() => {
-  roomManager.tick(1 / 60);
-  tickCounter += 1;
-  if (tickCounter % 3 === 0) {
+  const now = Date.now();
+  const realDt = Math.min(0.05, Math.max(0.004, (now - lastTickMs) / 1000));
+  lastTickMs = now;
+  roomManager.tick(realDt);
+  emitAccumulator += realDt;
+  if (emitAccumulator >= 0.05) {
+    emitAccumulator = 0;
     for (const room of roomManager.getAllRooms()) {
       if (room.phase === 'fighting' || room.events.length > 0) {
         io.to(room.code).emit('room:state', serializeRoom(room, true));

@@ -1,226 +1,454 @@
 [
   {
-    "id": "arjun_eee",
-    "name": "loka as puka",
-    "shortName": "ARJUN",
+    "id": "rajesh",
+    "name": "Rajesh",
+    "shortName": "RAJESH",
     "dept": "EEE IV YEAR",
     "gender": "male",
-    "weaponId": "oscilloscope_shield",
+    "weaponId": "pipe_wrench",
     "arcColor": "#22d3ee",
+    "specialEffectId": "lightning_storm",
+    "introAnimId": "aura_walk",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 12,
+      "pitchRate": 1,
+      "echoAmount": 0.18,
+      "reverbAmount": 0.12,
+      "distortion": 0.08,
+      "volume": 1
+    },
     "stats": {
       "speed": 84,
-      "power": 86,
-      "voltage": 92
+      "power": 92,
+      "voltage": 90
     },
     "outfit": {
       "primaryColor": "#1e3a5f",
       "secondaryColor": "#f59e0b",
       "accentColor": "#22d3ee",
       "skinColor": "#c68c64",
-      "hairColor": "#1b1715",
+      "hairColor": "#171412",
       "pantColor": "#1f2937",
       "shoeColor": "#e2e8f0"
     },
-    "customModelUrl": "/uploads/models/model_1798261097843_b19ce6.fbx",
+    "customModelUrl": "/models/rajesh.glb",
     "customHeadModelUrl": null,
     "customFaceTextureUrl": null,
-    "voicePitch": 0.85,
-    "tagline": "Tesla Lab Captain • High-Speed Arc Striker",
+    "voicePitch": 0.82,
+    "tagline": "Aura Walk Striker • Insulated Pipe Wrench Powerhouse",
     "voices": {
       "select": {
-        "text": "Orey! Arjun ready ra, full voltage tho!"
+        "text": "Orey! Rajesh entry ante current shock pakka ra!"
       },
       "intro": {
-        "text": "Mass entrance! Current shock istha choosko!"
+        "text": "Mass entrance! Pipe wrench tho power surge istha!"
       },
       "attack": {
-        "text": "Thisko ra shock!"
+        "text": "Thisko ra!"
       },
       "special": {
-        "text": "Naalugu vandala nalabhai volt! Lab Viva Panic!"
+        "text": "Naalugu vandala nalabhai volt! Lightning Storm!"
       },
       "ko": {
-        "text": "Fuse out! Supply cut ra mama!"
+        "text": "Fuse out mama! Rajesh tho pettukoku!"
       }
     },
-    "specialEffectId": "lightning_storm",
-    "introAnimId": "aura_walk",
-    "introSongDurationSec": 5,
-    "audioFx": {
-      "bassBoostDb": 10,
-      "pitchRate": 1,
-      "echoAmount": 0.14,
-      "reverbAmount": 0.12,
-      "distortion": 0.08,
-      "volume": 1
-    }
+    "customIntroAnimUrl": null,
+    "customSpecialAnimUrl": null,
+    "specialSfxUrl": null,
+    "introSongUrl": null
   },
   {
-    "id": "surya_mech",
-    "name": "Surya Kiran",
-    "shortName": "SURYA",
-    "dept": "WORKSHOP CHIEF",
-    "gender": "male",
-    "weaponId": "pipe_wrench",
-    "arcColor": "#facc15",
-    "stats": {
-      "speed": 72,
-      "power": 96,
-      "voltage": 82
-    },
-    "outfit": {
-      "primaryColor": "#7f1d1d",
-      "secondaryColor": "#facc15",
-      "accentColor": "#fb923c",
-      "skinColor": "#b97c56",
-      "hairColor": "#151210",
-      "pantColor": "#334155",
-      "shoeColor": "#451a03"
-    },
-    "customModelUrl": null,
-    "customHeadModelUrl": null,
-    "customFaceTextureUrl": null,
-    "voicePitch": 0.78,
-    "tagline": "Spanner Bruiser • Heavy Workshop Breaker",
-    "voices": {
-      "select": {
-        "text": "Heavy wrench ready, workshop ki ra!"
-      },
-      "intro": {
-        "text": "Em cheppav ra? Okka debbaki meter out!"
-      },
-      "attack": {
-        "text": "Bang ra!"
-      },
-      "special": {
-        "text": "Power overload! Short circuit chesesta!"
-      },
-      "ko": {
-        "text": "Breaker trip! Solid win mama!"
-      }
-    },
-    "specialEffectId": "ground_quake",
-    "introAnimId": "thunder_drop",
-    "introSongDurationSec": 5,
-    "audioFx": {
-      "bassBoostDb": 10,
-      "pitchRate": 1,
-      "echoAmount": 0.14,
-      "reverbAmount": 0.12,
-      "distortion": 0.08,
-      "volume": 1
-    }
-  },
-  {
-    "id": "kavya_ece",
-    "name": "Kavya Sri",
-    "shortName": "KAVYA",
+    "id": "vani",
+    "name": "Vani",
+    "shortName": "VANI",
     "dept": "ECE III YEAR",
     "gender": "female",
-    "weaponId": "soldering_iron",
-    "arcColor": "#a855f7",
+    "weaponId": "multimeter_whip",
+    "arcColor": "#ec4899",
+    "specialEffectId": "chain_arcs",
+    "introAnimId": "whip_spin",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 9,
+      "pitchRate": 1.04,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.2,
+      "distortion": 0.08,
+      "volume": 1
+    },
     "stats": {
-      "speed": 92,
+      "speed": 94,
       "power": 78,
-      "voltage": 90
+      "voltage": 92
     },
     "outfit": {
-      "primaryColor": "#312e81",
-      "secondaryColor": "#ec4899",
-      "accentColor": "#c084fc",
+      "primaryColor": "#831843",
+      "secondaryColor": "#f472b6",
+      "accentColor": "#ec4899",
       "skinColor": "#cf956d",
-      "hairColor": "#1a1216",
-      "pantColor": "#1e1b4b",
+      "hairColor": "#181115",
+      "pantColor": "#1f1635",
       "shoeColor": "#f8fafc"
     },
-    "customModelUrl": null,
+    "customModelUrl": "/models/vani.glb",
     "customHeadModelUrl": null,
     "customFaceTextureUrl": null,
-    "voicePitch": 1.02,
-    "tagline": "PCB Precision Duelist • Blazing Soldering Combos",
+    "voicePitch": 1.04,
+    "tagline": "Electric Whip Duelist • Long-Range Probe Master",
     "voices": {
       "select": {
-        "text": "Kavya entry! Soldering iron vediga undi!"
+        "text": "Vani ready! Multimeter whip tho voltage check chestha!"
       },
       "intro": {
-        "text": "Voltage ekkuvaindi, ready avvu!"
+        "text": "Whip spin start! Current thagilithe aagavu!"
       },
       "attack": {
         "text": "Zzzap!"
       },
       "special": {
-        "text": "Zero resistance blast! Lab Viva Panic!"
+        "text": "Full 440V Chain Arcs! Lab Viva Panic!"
       },
       "ko": {
-        "text": "Circuit fried! Mass victory!"
+        "text": "Short circuit! Vani mass victory!"
       }
-    },
-    "specialEffectId": "plasma_vortex",
-    "introAnimId": "mass_step_dance",
-    "introSongDurationSec": 5,
-    "audioFx": {
-      "bassBoostDb": 10,
-      "pitchRate": 1,
-      "echoAmount": 0.14,
-      "reverbAmount": 0.12,
-      "distortion": 0.08,
-      "volume": 1
     }
   },
   {
-    "id": "divya_eee",
-    "name": "Divya Teja",
-    "shortName": "DIVYA",
-    "dept": "POWER LAB LEAD",
-    "gender": "female",
-    "weaponId": "oscilloscope_shield",
-    "arcColor": "#38bdf8",
+    "id": "dude",
+    "name": "Dude",
+    "shortName": "DUDE",
+    "dept": "CSE IV YEAR",
+    "gender": "male",
+    "weaponId": "tesla_gauntlets",
+    "arcColor": "#a855f7",
+    "specialEffectId": "plasma_vortex",
+    "introAnimId": "mass_step_dance",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 14,
+      "pitchRate": 1,
+      "echoAmount": 0.16,
+      "reverbAmount": 0.12,
+      "distortion": 0.14,
+      "volume": 1
+    },
     "stats": {
-      "speed": 80,
-      "power": 84,
+      "speed": 90,
+      "power": 86,
+      "voltage": 94
+    },
+    "outfit": {
+      "primaryColor": "#3b0764",
+      "secondaryColor": "#c084fc",
+      "accentColor": "#a855f7",
+      "skinColor": "#c0845d",
+      "hairColor": "#141214",
+      "pantColor": "#1e1b4b",
+      "shoeColor": "#e2e8f0"
+    },
+    "customModelUrl": "/models/dude.glb",
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.86,
+    "tagline": "Mass Step Showstopper • Dual Tesla Coil Brawler",
+    "voices": {
+      "select": {
+        "text": "Hey mama! Dude enter ayithe mass step pakka!"
+      },
+      "intro": {
+        "text": "Beat veyyi ra! Tesla gauntlets full charge lo unnai!"
+      },
+      "attack": {
+        "text": "Boom ra!"
+      },
+      "special": {
+        "text": "Plasma Vortex! 440V Mass Surge!"
+      },
+      "ko": {
+        "text": "Super mama! Stage antha Dude ke!"
+      }
+    }
+  },
+  {
+    "id": "shahsa",
+    "name": "Shahsa",
+    "shortName": "SHAHSA",
+    "dept": "EEE III YEAR",
+    "gender": "male",
+    "weaponId": "soldering_iron",
+    "arcColor": "#f97316",
+    "specialEffectId": "fire_volt_meteor",
+    "introAnimId": "thunder_drop",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 13,
+      "pitchRate": 0.94,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.12,
+      "distortion": 0.16,
+      "volume": 1
+    },
+    "stats": {
+      "speed": 86,
+      "power": 90,
+      "voltage": 88
+    },
+    "outfit": {
+      "primaryColor": "#7c2d12",
+      "secondaryColor": "#fb923c",
+      "accentColor": "#f97316",
+      "skinColor": "#bf8259",
+      "hairColor": "#161210",
+      "pantColor": "#1c1917",
+      "shoeColor": "#fde68a"
+    },
+    "customModelUrl": "/models/shahsa.glb",
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.8,
+    "tagline": "Thunder Drop Striker • Blazing HV Soldering Iron",
+    "voices": {
+      "select": {
+        "text": "Shahsa ready ra! Soldering iron vediga undi!"
+      },
+      "intro": {
+        "text": "Thunder drop entry! Okka debbaki meter blast!"
+      },
+      "attack": {
+        "text": "Spark!"
+      },
+      "special": {
+        "text": "Fire-Volt Meteor! 440V Full Heat!"
+      },
+      "ko": {
+        "text": "Circuit melt aipoindi! Shahsa wins ra!"
+      }
+    }
+  },
+  {
+    "id": "babaie",
+    "name": "Babaie",
+    "shortName": "BABAIE",
+    "dept": "POWER LAB BOSS",
+    "gender": "male",
+    "weaponId": "oscilloscope_shield",
+    "arcColor": "#facc15",
+    "specialEffectId": "ground_quake",
+    "introAnimId": "boss_stance",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 16,
+      "pitchRate": 0.88,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.12,
+      "distortion": 0.2,
+      "volume": 1
+    },
+    "stats": {
+      "speed": 74,
+      "power": 98,
+      "voltage": 92
+    },
+    "outfit": {
+      "primaryColor": "#422006",
+      "secondaryColor": "#facc15",
+      "accentColor": "#fde047",
+      "skinColor": "#b77952",
+      "hairColor": "#14110f",
+      "pantColor": "#292524",
+      "shoeColor": "#451a03"
+    },
+    "customModelUrl": "/models/babaie.glb",
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.72,
+    "tagline": "Heavy Campus Boss • Portable Transformer Shield Tank",
+    "voices": {
+      "select": {
+        "text": "Babaie vasthunnadu! Transformer shield mundu nilabadagalava?"
+      },
+      "intro": {
+        "text": "Em cheppav ra? Heavy boss stance choodu!"
+      },
+      "attack": {
+        "text": "Crush!"
+      },
+      "special": {
+        "text": "440V Ground Quake! Breaker Trip Aipoindi!"
+      },
+      "ko": {
+        "text": "Supply cut! Babaie ante mass boss ra mama!"
+      }
+    }
+  },
+  {
+    "id": "ammu",
+    "name": "Ammu",
+    "shortName": "AMMU",
+    "dept": "ECE IV YEAR",
+    "gender": "female",
+    "weaponId": "tesla_gauntlets",
+    "arcColor": "#38bdf8",
+    "specialEffectId": "supernova_burst",
+    "introAnimId": "dappu_groove",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 10,
+      "pitchRate": 1.05,
+      "echoAmount": 0.14,
+      "reverbAmount": 0.18,
+      "distortion": 0.08,
+      "volume": 1
+    },
+    "stats": {
+      "speed": 92,
+      "power": 82,
       "voltage": 95
     },
     "outfit": {
-      "primaryColor": "#0f766e",
-      "secondaryColor": "#fde047",
+      "primaryColor": "#0c4a6e",
+      "secondaryColor": "#7dd3fc",
       "accentColor": "#38bdf8",
-      "skinColor": "#c58b64",
-      "hairColor": "#141112",
+      "skinColor": "#d19870",
+      "hairColor": "#171115",
       "pantColor": "#0f172a",
-      "shoeColor": "#cbd5e1"
+      "shoeColor": "#f8fafc"
     },
-    "customModelUrl": null,
+    "customModelUrl": "/models/ammu.glb",
     "customHeadModelUrl": null,
     "customFaceTextureUrl": null,
-    "voicePitch": 0.96,
-    "tagline": "Counter-Shock Tactician • Sine-Wave Guardian",
+    "voicePitch": 1.06,
+    "tagline": "Mass Beat Dynamo • High-Voltage Tesla Combo Queen",
     "voices": {
       "select": {
-        "text": "Oscilloscope locked! Waveform ready!"
+        "text": "Ammu entry! Mass beat ki ready avvandi!"
       },
       "intro": {
-        "text": "Ee round lo shock thappadu, choosko!"
+        "text": "Voltage ekkuvaindi, Ammu speed ni aapa levu!"
       },
       "attack": {
-        "text": "Counter shock!"
+        "text": "Shock!"
       },
       "special": {
-        "text": "440V resonance wave! Short circuit!"
+        "text": "Supernova 440V Burst! Lab Viva Panic!"
       },
       "ko": {
-        "text": "Fuse out! Next round ki ra!"
+        "text": "Fuse out! Ammu mass victory ra!"
       }
-    },
-    "specialEffectId": "emp_dome",
-    "introAnimId": "dappu_groove",
-    "introSongDurationSec": 5,
+    }
+  },
+  {
+    "id": "chakri",
+    "name": "Chakri",
+    "shortName": "CHAKRI",
+    "dept": "MECH IV YEAR",
+    "gender": "male",
+    "weaponId": "pipe_wrench",
+    "arcColor": "#4ade80",
+    "specialEffectId": "shockwave_pillars",
+    "introAnimId": "shadow_boxing",
+    "introSongDurationSec": 2,
     "audioFx": {
-      "bassBoostDb": 10,
-      "pitchRate": 1,
-      "echoAmount": 0.14,
+      "bassBoostDb": 11,
+      "pitchRate": 0.98,
+      "echoAmount": 0.16,
       "reverbAmount": 0.12,
       "distortion": 0.08,
       "volume": 1
+    },
+    "stats": {
+      "speed": 95,
+      "power": 86,
+      "voltage": 84
+    },
+    "outfit": {
+      "primaryColor": "#14532d",
+      "secondaryColor": "#4ade80",
+      "accentColor": "#86efac",
+      "skinColor": "#c3875e",
+      "hairColor": "#161412",
+      "pantColor": "#1e293b",
+      "shoeColor": "#e2e8f0"
+    },
+    "customModelUrl": "/models/chakri.glb",
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.88,
+    "tagline": "High-Speed Shadow Boxer • Lightning Wrench Combos",
+    "voices": {
+      "select": {
+        "text": "Chakri fast combos ki ready aa mama?"
+      },
+      "intro": {
+        "text": "High-speed shadow box! Wrench speed chooddam ra!"
+      },
+      "attack": {
+        "text": "Jab!"
+      },
+      "special": {
+        "text": "440V Shockwave Pillars! Stop Cheyyalevu!"
+      },
+      "ko": {
+        "text": "Solid knockout mama! Chakri unstoppable!"
+      }
+    }
+  },
+  {
+    "id": "babu",
+    "name": "Babu",
+    "shortName": "BABU",
+    "dept": "EEE CAPTAIN",
+    "gender": "male",
+    "weaponId": "soldering_iron",
+    "arcColor": "#f43f5e",
+    "specialEffectId": "blackout_tesla_cage",
+    "introAnimId": "hero_salute",
+    "introSongDurationSec": 2,
+    "audioFx": {
+      "bassBoostDb": 14,
+      "pitchRate": 1,
+      "echoAmount": 0.22,
+      "reverbAmount": 0.18,
+      "distortion": 0.08,
+      "volume": 1
+    },
+    "stats": {
+      "speed": 88,
+      "power": 92,
+      "voltage": 96
+    },
+    "outfit": {
+      "primaryColor": "#881337",
+      "secondaryColor": "#fda4af",
+      "accentColor": "#f43f5e",
+      "skinColor": "#c48961",
+      "hairColor": "#151211",
+      "pantColor": "#18181b",
+      "shoeColor": "#f1f5f9"
+    },
+    "customModelUrl": "/models/babu.glb",
+    "customHeadModelUrl": null,
+    "customFaceTextureUrl": null,
+    "voicePitch": 0.79,
+    "tagline": "Heroic Aura Captain • Blackout Tesla Cage Finisher",
+    "voices": {
+      "select": {
+        "text": "Babu vachadu! SKUCET arena full current charge!"
+      },
+      "intro": {
+        "text": "Heroic aura walk! Blackout ki ready avvu ra!"
+      },
+      "attack": {
+        "text": "Power!"
+      },
+      "special": {
+        "text": "Blackout Tesla Cage! 440V Total Shutdown!"
+      },
+      "ko": {
+        "text": "Mass victory ra mama! Babu ante brand!"
+      }
     }
   }
 ]

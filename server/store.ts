@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { DEFAULT_CONFIG, DEFAULT_FIGHTERS } from './defaultData';
+import { DEFAULT_CONFIG, DEFAULT_FIGHTERS, LEGACY_STARTER_IDS } from './defaultData';
 import { FighterConfig, GameConfig } from './types';
 
 export const DATA_DIR = process.env.DATA_DIR
@@ -40,16 +40,20 @@ class Store {
     ensureDirs();
     this.meta = this.loadJson<StoreMeta>(META_PATH, { defaultsReplaced: false });
     this.config = this.loadJson<GameConfig>(CONFIG_PATH, DEFAULT_CONFIG);
-    // Respect permanent default replacement across server restarts!
+    // Permanently purge legacy starter fighters (Arjun, Surya, Kavya, Divya) across restarts
+    // and ensure the 8 custom SKUCET GLB fighters are the sole default roster!
     if (fs.existsSync(FIGHTERS_PATH)) {
-      this.fighters = this.loadJson<FighterConfig[]>(FIGHTERS_PATH, this.meta.defaultsReplaced ? [] : DEFAULT_FIGHTERS);
+      const loaded = this.loadJson<FighterConfig[]>(FIGHTERS_PATH, DEFAULT_FIGHTERS);
+      const cleaned = loaded.filter((f) => !LEGACY_STARTER_IDS.has(f.id));
+      this.fighters = cleaned.length > 0 ? cleaned : structuredClone(DEFAULT_FIGHTERS);
       if (this.meta.defaultsReplaced) {
-        this.fighters = this.fighters.filter(
+        const customOnly = this.fighters.filter(
           (f) => !DEFAULT_FIGHTER_IDS.has(f.id) || Boolean(f.customModelUrl)
         );
+        if (customOnly.length > 0) this.fighters = customOnly;
       }
     } else {
-      this.fighters = this.meta.defaultsReplaced ? [] : structuredClone(DEFAULT_FIGHTERS);
+      this.fighters = structuredClone(DEFAULT_FIGHTERS);
     }
     this.saveConfig(this.config);
     this.saveFighters(this.fighters);

@@ -59,7 +59,7 @@ export const DevAdminPage: React.FC = () => {
   const [specialEffects, setSpecialEffects] = useState<SpecialEffectMeta[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [draftFighter, setDraftFighter] = useState<FighterConfig | null>(null);
-  const [replaceDefaults, setReplaceDefaults] = useState(true);
+  const [replaceDefaults, setReplaceDefaults] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -266,7 +266,7 @@ export const DevAdminPage: React.FC = () => {
       customFaceTextureUrl: null,
       introAnimId: 'aura_walk',
       introSongUrl: null,
-      introSongDurationSec: 5,
+      introSongDurationSec: 2,
       customIntroAnimUrl: null,
       customSpecialAnimUrl: null,
       voicePitch: 0.88,
@@ -795,7 +795,68 @@ export const DevAdminPage: React.FC = () => {
                         </button>
                       )}
 
-                      {/* Permanent Default Replacement Toggle (checked by default) */}
+                      {/* Optional Custom Intro Song Override (.mp3/.wav) right inside Fighter Editor */}
+                      <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="text-xs font-bold uppercase text-emerald-300">
+                              Optional Custom Intro Song (.mp3/.wav)
+                            </span>
+                            <div className="text-[11px] text-slate-400">
+                              {draftFighter.introSongUrl
+                                ? `Custom override: ${draftFighter.introSongUrl.split('/').pop()}`
+                                : 'Active: Built-in 2s South Indian Mass Entry Beat Synth'}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                audioEngine.ensureUnlocked();
+                                audioEngine.playFighterEntryTrack(
+                                  draftFighter,
+                                  draftFighter.introSongDurationSec ?? 2
+                                );
+                              }}
+                              className="flex items-center gap-1 rounded-lg bg-emerald-400 px-2.5 py-1 text-[11px] font-bold uppercase text-slate-950 hover:bg-emerald-300"
+                            >
+                              <Play className="h-3 w-3" />
+                              Test 2s Beat
+                            </button>
+                            <label className="flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-400/15 px-2.5 py-1 text-[11px] font-bold uppercase text-emerald-200 hover:bg-emerald-400/25">
+                              <Upload className="h-3 w-3" />
+                              Upload Intro Song
+                              <input
+                                type="file"
+                                accept=".mp3,.wav,.ogg,.m4a"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  const url = await uploadFile(file);
+                                  if (url) {
+                                    setDraftFighter({ ...draftFighter, introSongUrl: url });
+                                    showToast('Uploaded custom intro song override!');
+                                  }
+                                }}
+                              />
+                            </label>
+                            {draftFighter.introSongUrl && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftFighter({ ...draftFighter, introSongUrl: null })
+                                }
+                                className="text-[11px] text-rose-300 hover:underline"
+                              >
+                                Use Synth Beat
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Optional Non-GLB Cleanup Toggle */}
                       <label className="mt-2 flex cursor-pointer items-center gap-2 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
                         <input
                           type="checkbox"
@@ -804,7 +865,7 @@ export const DevAdminPage: React.FC = () => {
                           className="h-4 w-4 accent-amber-400"
                         />
                         <span>
-                          <strong>Replace default starter fighters permanently</strong> when saving a custom 3D model (persists across restarts)
+                          <strong>Purge fighters without a .GLB model</strong> when saving (keeps all 8 GLB roster avatars intact)
                         </span>
                       </label>
 
@@ -955,17 +1016,17 @@ export const DevAdminPage: React.FC = () => {
                           ))}
                         </div>
 
-                        {/* Intro Song Uploader (2–10s auto fade-out, default 5s) */}
+                        {/* Optional Custom Intro Song Override (2–10s auto fade-out, default 2s synthesized mass beat) */}
                         <div className="space-y-2 border-t border-slate-800 pt-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="text-xs">
                               <span className="font-bold uppercase text-emerald-300">
-                                Character Intro Song (MP3/WAV, auto fade-out):{' '}
+                                Upload Custom Intro Song (.mp3/.wav) — Optional Override:{' '}
                               </span>
                               <span className="text-slate-400">
                                 {draftFighter.introSongUrl
                                   ? draftFighter.introSongUrl.split('/').pop()
-                                  : 'None uploaded (falls back to voice line)'}
+                                  : 'Built-in 2s South Indian Mass Entry Beat Synth'}
                               </span>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
@@ -976,7 +1037,7 @@ export const DevAdminPage: React.FC = () => {
                                   min={2}
                                   max={10}
                                   step={1}
-                                  value={draftFighter.introSongDurationSec ?? 5}
+                                  value={draftFighter.introSongDurationSec ?? 2}
                                   onChange={(e) =>
                                     setDraftFighter({
                                       ...draftFighter,
@@ -986,28 +1047,20 @@ export const DevAdminPage: React.FC = () => {
                                   className="w-20 accent-emerald-400"
                                 />
                                 <span className="w-6 font-bold text-emerald-300">
-                                  {draftFighter.introSongDurationSec ?? 5}s
+                                  {draftFighter.introSongDurationSec ?? 2}s
                                 </span>
                               </label>
                               <button
                                 type="button"
                                 onClick={() => {
                                   audioEngine.ensureUnlocked();
-                                  const dur = draftFighter.introSongDurationSec ?? 5;
-                                  if (draftFighter.introSongUrl) {
-                                    audioEngine.playIntroSong(
-                                      draftFighter.introSongUrl,
-                                      dur,
-                                      draftFighter.audioFx
-                                    );
-                                  } else {
-                                    audioEngine.playFighterVoice(draftFighter, 'select');
-                                  }
+                                  const dur = draftFighter.introSongDurationSec ?? 2;
+                                  audioEngine.playFighterEntryTrack(draftFighter, dur);
                                 }}
                                 className="flex items-center gap-1 rounded-lg bg-emerald-400 px-2.5 py-1.5 text-xs font-bold uppercase text-slate-950 hover:bg-emerald-300"
                               >
                                 <Play className="h-3.5 w-3.5" />
-                                Test Intro
+                                Test Intro Beat
                               </button>
                               <button
                                 type="button"

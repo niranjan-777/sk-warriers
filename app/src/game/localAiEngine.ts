@@ -116,7 +116,7 @@ export class LocalAiEngine {
   ) {
     this.config = config;
     this.fighters = fighters;
-    const f0 = fighters[0]?.id || 'arjun_eee';
+    const f0 = fighters[0]?.id || 'rajesh';
     const f1 = fighters.find((f) => f.id !== f0)?.id || f0;
     this.snapshot = {
       roomCode: 'CPU',
@@ -273,10 +273,12 @@ export class LocalAiEngine {
     this.snapshot.matchWinnerSlot = null;
     this.snapshot.rematchVotes = [false, false];
 
+    const isMatchStart = this.snapshot.roundNumber === 1;
     const prevWinner = this.snapshot.winnerSlot;
     this.snapshot.phase = 'fighting';
     this.snapshot.roundPhase = 'intro';
-    this.snapshot.phaseTimer = isFinal ? 1.85 : 1.35;
+    // Round 1: full 2.0s side-by-side dance + mass entry beat, then 0.45s "FIGHT!" flash
+    this.snapshot.phaseTimer = isMatchStart ? 2.45 : isFinal ? 1.5 : 1.15;
     this.snapshot.roundTimer = ROUND_TIME_SEC;
     this.snapshot.timeScale = 1;
     this.hitstopTimer = 0;
@@ -287,11 +289,14 @@ export class LocalAiEngine {
       : `${this.config.roundBannerPrefix} ${this.snapshot.roundNumber}`;
     this.snapshot.bannerSubtext = isFinal
       ? '1 — 1 Tie-Breaker • +30% 440V Surge!'
-      : pick(this.config.announcerSlang.intro, 'Mass Entrance!');
+      : isMatchStart
+        ? '440V MASS ENTRY!'
+        : pick(this.config.announcerSlang.intro, 'Mass Entrance!');
 
     for (const [idx, p] of ([p0, p1] as const).entries()) {
       const slot = idx as 0 | 1;
-      p.x = slot === 0 ? -2.9 : 2.9;
+      const { fighter: fCfg } = this.getFW(p.fighterId);
+      p.x = slot === 0 ? -2.15 : 2.15;
       p.y = 0;
       p.vx = 0;
       p.vy = 0;
@@ -302,12 +307,12 @@ export class LocalAiEngine {
         : !newMatch && prevWinner !== null && prevWinner !== slot && incrementRound
           ? 18
           : 0;
-      p.state = 'idle';
-      p.stateTimer = 0;
+      p.state = isMatchStart ? fCfg.introAnimId || 'aura_walk' : 'idle';
+      p.stateTimer = isMatchStart ? 2.0 : 0;
       p.comboCount = 0;
       p.comboTimer = 0;
       p.hitFlash = 0;
-      p.auraActive = false;
+      p.auraActive = isMatchStart;
       p.dashCooldown = 0;
       p.attackCooldown = 0;
       p.attackHitApplied = false;
@@ -316,7 +321,13 @@ export class LocalAiEngine {
       this.inputs[slot] = emptyInput();
     }
 
-    this.emit({ type: 'round_intro', x: 0, y: 1.4, text: this.snapshot.bannerSubtext });
+    this.emit({
+      type: 'round_intro',
+      x: 0,
+      y: 1.4,
+      isMatchStart,
+      text: this.snapshot.bannerSubtext,
+    });
   }
 
   private triggerKO(loserSlot: 0 | 1, shortCircuit: boolean) {
@@ -337,6 +348,7 @@ export class LocalAiEngine {
 
     winner.state = 'victory';
     winner.stateTimer = wonMatch ? 4.2 : 3.2;
+    winner.auraActive = true;
     winner.vx = 0;
     winner.attackVariant = 'none';
 
@@ -350,9 +362,10 @@ export class LocalAiEngine {
 
     this.snapshot.winnerSlot = wSlot;
     this.snapshot.roundPhase = 'ko_slowmo';
-    this.snapshot.phaseTimer = wonMatch ? 0.9 : 1.35;
-    this.snapshot.timeScale = 0.28;
-    this.snapshot.blackout = shortCircuit ? 0.92 : 0.35;
+    this.snapshot.phaseTimer = wonMatch ? 0.95 : 1.3;
+    this.snapshot.timeScale = 0.25;
+    this.hitstopTimer = 0.09;
+    this.snapshot.blackout = shortCircuit ? 0.92 : 0.48;
     this.snapshot.bannerText = shortCircuit
       ? this.config.shortCircuitBannerText
       : this.config.koBannerText;
@@ -459,6 +472,11 @@ export class LocalAiEngine {
       r.phaseTimer -= rawDt;
       if (r.phaseTimer <= 0.45 && r.bannerText !== this.config.fightBannerText) {
         r.bannerText = this.config.fightBannerText;
+        r.bannerSubtext = '';
+        p0.state = 'idle';
+        p1.state = 'idle';
+        p0.auraActive = p0.surge >= p0.maxSurge;
+        p1.auraActive = p1.surge >= p1.maxSurge;
         this.emit({ type: 'fight_start', x: 0, y: 1.4, text: this.config.fightBannerText });
       }
       if (r.phaseTimer <= 0) {
@@ -534,7 +552,7 @@ export class LocalAiEngine {
         p.comboTimer = Math.max(0, p.comboTimer - rawDt);
         if (p.comboTimer === 0) p.comboCount = 0;
       }
-      p.auraActive = p.surge >= p.maxSurge;
+      p.auraActive = p.surge >= p.maxSurge || p.state === 'victory';
       if (p.stateTimer > 0) p.stateTimer = Math.max(0, p.stateTimer - dt);
 
       const canAct =
@@ -557,8 +575,8 @@ export class LocalAiEngine {
           p.vx = p.facing * 5.8;
           const effId = fCfg.specialEffectId || 'lightning_storm';
           r.blackout = ['blackout_tesla_cage', 'emp_dome', 'supernova_burst'].includes(effId) ? 0.94 : 0.72;
-          r.timeScale = 0.28;
-          this.hitstopTimer = 0.085;
+          r.timeScale = 0.25;
+          this.hitstopTimer = 0.095;
           this.emit({
             type: 'special_start',
             attackerSlot: slot,
@@ -703,7 +721,7 @@ export class LocalAiEngine {
           p.surge = Math.min(p.maxSurge, p.surge + (heavy ? 18 : 11) * voltGain);
           opp.surge = Math.min(opp.maxSurge, opp.surge + dmg * 0.55);
           this.hitstopTimer = isSpecial ? 0.095 : heavy ? 0.075 : 0.036;
-          if (isSpecial) r.timeScale = 0.28;
+          if (isSpecial) r.timeScale = 0.25;
 
           this.emit({
             type: 'hit',

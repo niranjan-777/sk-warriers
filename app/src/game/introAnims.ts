@@ -10,7 +10,12 @@ export const INTRO_ANIM_PRESETS: IntroAnimMeta[] = [
   {
     id: 'aura_walk',
     name: 'Aura Walk',
-    description: 'Confident swagger stride forward with rolling shoulders & rising aura.',
+    description: 'Confident swagger stride forward with rolling shoulders & rising power surge.',
+  },
+  {
+    id: 'whip_spin',
+    name: 'Electric Whip Spin',
+    description: 'Rapid swirling whip flourish overhead with agile footwork and electric crackle.',
   },
   {
     id: 'mass_step_dance',
@@ -18,28 +23,33 @@ export const INTRO_ANIM_PRESETS: IntroAnimMeta[] = [
     description: 'High-energy Tollywood hook step bounce with alternating hip & fist swings.',
   },
   {
-    id: 'electric_power_up',
-    name: 'Electric Power-Up',
-    description: 'Power crouch charging into an explosive chest-out sky roar.',
-  },
-  {
     id: 'thunder_drop',
-    name: 'Thunder Drop',
-    description: 'Superhero crouch slam landing into crackling high-volt guard.',
+    name: 'Thunder Drop Pose',
+    description: 'Superhero aerial drop slam into crackling high-volt combat guard.',
   },
   {
-    id: 'shadow_boxing',
-    name: 'Shadow Boxing',
-    description: 'Crisp jab-cross-uppercut-slip combination with active footwork.',
+    id: 'boss_stance',
+    name: 'Heavy Boss Stance',
+    description: 'Towering grounded transformer-shield brace with menacing power flex.',
   },
   {
     id: 'dappu_groove',
-    name: 'Dappu Groove',
-    description: 'Rhythmic Telugu dappu beat shoulder pop, head nod & crowd hype.',
+    name: 'Mass Beat Dance',
+    description: 'Rhythmic Telugu dappu-teenmar shoulder pop, head nod & crowd hype.',
+  },
+  {
+    id: 'shadow_boxing',
+    name: 'High-Speed Shadow Box',
+    description: 'Crisp jab-cross-uppercut-slip combination with active boxer footwork.',
   },
   {
     id: 'hero_salute',
-    name: 'Hero Entry Pose',
-    description: 'Slow swagger turn, neck roll & confident raised-fist salute.',
+    name: 'Heroic Aura Walk',
+    description: 'Regal stride, confident neck roll & raised-fist captain salute.',
+  },
+  {
+    id: 'electric_power_up',
+    name: 'Electric Power-Up',
+    description: 'Power crouch charging into an explosive chest-out sky surge.',
   },
 ];

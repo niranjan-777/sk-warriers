@@ -34,7 +34,7 @@ interface CharStageSelectProps {
   onSelectFighter: (fighterId: string) => void;
   onSelectStage: (stageId: StageId) => void;
   onSetAiConfig?: (opts: { difficulty?: AiDifficulty; aiFighterId?: string }) => void;
-  onSpotlightChange?: (fighterId: string, anim: FighterAnimState) => void;
+  onSpotlightChange?: (fighterId: string, anim: FighterAnimState, slideDir?: -1 | 0 | 1) => void;
   onToggleReady: (ready: boolean) => void;
   onLeaveRoom: () => void;
 }
@@ -78,25 +78,24 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
   );
   const activeFighter = fighters[activeIdx] || fighters[0];
 
-  const triggerShowcase = (fighter: FighterConfig, overrideAnim?: FighterAnimState) => {
+  const triggerShowcase = (
+    fighter: FighterConfig,
+    overrideAnim?: FighterAnimState,
+    slideDir: -1 | 0 | 1 = 0
+  ) => {
     const anim = overrideAnim || fighter.introAnimId || 'aura_walk';
     setActiveAnim(anim);
-    onSpotlightChange?.(fighter.id, anim);
+    onSpotlightChange?.(fighter.id, anim, slideDir);
     if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
 
-    if (fighter.introSongUrl) {
-      const dur = Math.max(2, Math.min(10, fighter.introSongDurationSec ?? 5));
-      setIntroPlaying(true);
-      audioEngine.playIntroSong(fighter.introSongUrl, dur, fighter.audioFx);
-      introTimerRef.current = window.setTimeout(() => {
-        setIntroPlaying(false);
-      }, dur * 1000);
-    } else {
-      audioEngine.stopIntroSong();
-      setIntroPlaying(true);
-      audioEngine.playFighterVoice(fighter, 'intro');
-      introTimerRef.current = window.setTimeout(() => setIntroPlaying(false), 2600);
-    }
+    const dur = fighter.introSongUrl
+      ? Math.max(2, Math.min(10, fighter.introSongDurationSec ?? 2))
+      : 2.0;
+    setIntroPlaying(true);
+    audioEngine.playFighterEntryTrack(fighter, dur);
+    introTimerRef.current = window.setTimeout(() => {
+      setIntroPlaying(false);
+    }, dur * 1000);
   };
 
   const skipIntro = () => {
@@ -104,18 +103,35 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
     if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
     setIntroPlaying(false);
     setActiveAnim('idle');
-    if (activeFighter) onSpotlightChange?.(activeFighter.id, 'idle');
+    if (activeFighter) onSpotlightChange?.(activeFighter.id, 'idle', 0);
   };
 
+  const didInitialShowcase = useRef(false);
   useEffect(() => {
     if (activeFighter) {
-      onSpotlightChange?.(activeFighter.id, activeFighter.introAnimId || 'aura_walk');
+      if (!didInitialShowcase.current) {
+        didInitialShowcase.current = true;
+        triggerShowcase(activeFighter, activeFighter.introAnimId || 'aura_walk', 1);
+      } else {
+        onSpotlightChange?.(activeFighter.id, activeFighter.introAnimId || 'aura_walk', 0);
+      }
     }
     return () => {
       audioEngine.stopIntroSong();
       if (introTimerRef.current) window.clearTimeout(introTimerRef.current);
     };
   }, [activeFighter?.id]);
+
+  const selectByFighter = (chosen: FighterConfig, slideDir: -1 | 0 | 1 = 1) => {
+    const lockedId = roomState.isAiMode && pickTarget === 'cpu' ? me?.fighterId : opp?.fighterId;
+    if (!chosen || chosen.id === lockedId) return;
+    if (roomState.isAiMode && pickTarget === 'cpu') {
+      onSetAiConfig?.({ aiFighterId: chosen.id });
+    } else {
+      onSelectFighter(chosen.id);
+    }
+    triggerShowcase(chosen, undefined, slideDir);
+  };
 
   const stepCarousel = (delta: number) => {
     if (fighters.length <= 1) return;
@@ -128,12 +144,7 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
     }
     const chosen = fighters[nextIdx];
     if (!chosen || chosen.id === lockedId) return;
-    if (roomState.isAiMode && pickTarget === 'cpu') {
-      onSetAiConfig?.({ aiFighterId: chosen.id });
-    } else {
-      onSelectFighter(chosen.id);
-    }
-    triggerShowcase(chosen);
+    selectByFighter(chosen, delta >= 0 ? 1 : -1);
   };
 
   const inviteUrl = `${window.location.origin}/?room=${roomState.roomCode}`;
@@ -391,35 +402,65 @@ export const CharStageSelect: React.FC<CharStageSelectProps> = ({
         )}
       </div>
 
-      {/* Bottom Stage Strip & Opponent Badge */}
-      <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex gap-1 overflow-x-auto">
-          {config.stages.map((st) => {
-            const active = roomState.stageId === st.id;
+      {/* Bottom Quick-Pick Roster Strip, Stage Strip & Opponent Badge */}
+      <div className="pointer-events-auto flex flex-col gap-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+          {fighters.map((f, idx) => {
+            const lockedId =
+              roomState.isAiMode && pickTarget === 'cpu' ? me?.fighterId : opp?.fighterId;
+            const isSelected = f.id === activeFighter?.id;
+            const isLocked = f.id === lockedId;
             return (
               <button
-                key={st.id}
+                key={f.id}
                 type="button"
-                onClick={() => onSelectStage(st.id)}
-                className={`shrink-0 rounded-lg border px-2.5 py-1 font-hud text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
-                  active
-                    ? 'border-amber-300 bg-amber-400/25 text-amber-200'
-                    : 'border-slate-700 bg-slate-950/75 text-slate-300'
+                disabled={isLocked}
+                onClick={() => selectByFighter(f, idx >= activeIdx ? 1 : -1)}
+                className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 font-hud text-[10px] font-bold uppercase tracking-wider backdrop-blur-md transition active:scale-95 disabled:opacity-40 ${
+                  isSelected
+                    ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_12px_rgba(34,211,238,0.4)]'
+                    : 'border-slate-700 bg-slate-950/75 text-slate-300 hover:border-cyan-400/60'
                 }`}
               >
-                {st.name}
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: f.arcColor }}
+                />
+                <span>{f.name}</span>
               </button>
             );
           })}
         </div>
-        <div className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
-          VS:{' '}
-          <span className="text-amber-300">
-            {fighters.find((f) => f.id === opp?.fighterId)?.name || 'Waiting...'}
-          </span>
-          <span className="ml-2 text-slate-500">
-            ({activeIdx + 1}/{fighters.length} • Swipe)
-          </span>
+
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex gap-1 overflow-x-auto">
+            {config.stages.map((st) => {
+              const active = roomState.stageId === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => onSelectStage(st.id)}
+                  className={`shrink-0 rounded-lg border px-2.5 py-1 font-hud text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
+                    active
+                      ? 'border-amber-300 bg-amber-400/25 text-amber-200'
+                      : 'border-slate-700 bg-slate-950/75 text-slate-300'
+                  }`}
+                >
+                  {st.name}
+                </button>
+              );
+            })}
+          </div>
+          <div className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-300">
+            VS:{' '}
+            <span className="text-amber-300">
+              {fighters.find((f) => f.id === opp?.fighterId)?.name || 'Waiting...'}
+            </span>
+            <span className="ml-2 text-slate-500">
+              ({activeIdx + 1}/{fighters.length} • Swipe)
+            </span>
+          </div>
         </div>
       </div>
     </div>

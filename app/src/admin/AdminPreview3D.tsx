@@ -77,13 +77,8 @@ export const AdminPreview3D: React.FC<{ fighter: FighterConfig }> = ({ fighter }
     audioEngine.ensureUnlocked();
     setPose(fighter.introAnimId || 'aura_walk');
     setSongPlaying(true);
-    const dur = Math.max(2, Math.min(10, fighter.introSongDurationSec ?? 5));
-    let started = true;
-    if (fighter.introSongUrl) {
-      started = await audioEngine.playIntroSong(fighter.introSongUrl, dur, fighter.audioFx);
-    } else {
-      await audioEngine.playFighterVoice(fighter, 'select');
-    }
+    const dur = Math.max(2, Math.min(10, fighter.introSongDurationSec ?? 2));
+    const started = await audioEngine.playFighterEntryTrack(fighter, dur);
     if (!started) {
       setSongPlaying(false);
       return;
@@ -111,7 +106,7 @@ export const AdminPreview3D: React.FC<{ fighter: FighterConfig }> = ({ fighter }
             }`}
           >
             {songPlaying ? <Square className="h-3 w-3" /> : <Music className="h-3 w-3" />}
-            {songPlaying ? 'Stop' : `Intro Song (${fighter.introSongDurationSec ?? 5}s)`}
+            {songPlaying ? 'Stop' : `Intro Beat (${fighter.introSongDurationSec ?? 2}s)`}
           </button>
           <button
             type="button"

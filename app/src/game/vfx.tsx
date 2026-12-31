@@ -52,6 +52,7 @@ interface ElectricalVfxProps {
   dangerSparkPulse: number;
   stageId: string;
   sparkMultiplier?: number;
+  useGpuParticles?: boolean;
 }
 
 /**
@@ -137,10 +138,11 @@ function buildJaggedBoltSegments(
  * - Crisp realistic white-gold punch hit-flares, slash arcs & spark particles
  * - 100% pooled shared geometries (zero allocations in the render loop!)
  */
-export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?: number }> = ({
-  burst,
-  sparkMultiplier = 1,
-}) => {
+export const SpecialEffectBurst: React.FC<{
+  burst: ActiveBurst;
+  sparkMultiplier?: number;
+  useGpuParticles?: boolean;
+}> = ({ burst, sparkMultiplier = 1, useGpuParticles = true }) => {
   const groupRef = useRef<THREE.Group>(null);
   const eff = burst.specialEffectId;
   const tx = burst.targetX !== undefined ? burst.targetX - burst.x : 2.6;
@@ -224,6 +226,8 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
   });
 
   const color = burst.color || '#22d3ee';
+  const hdrBoltColor = useMemo(() => new THREE.Color(color).multiplyScalar(2.05), [color]);
+  const hdrCoreColor = useMemo(() => new THREE.Color('#e0f2fe').multiplyScalar(2.35), []);
 
   return (
     <group ref={groupRef} position={[burst.x, burst.y, 0.25]}>
@@ -601,7 +605,7 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
         />
       </mesh>
 
-      {/* Pooled Multi-Branch Jagged 3D Lightning Segments (ZERO per-hit geometry allocations!) */}
+      {/* Pooled Multi-Branch Jagged 3D Lightning Segments (HDR emissive punch for Bloom!) */}
       {data.segs.map((seg, bi) => (
         <mesh
           key={bi}
@@ -611,35 +615,37 @@ export const SpecialEffectBurst: React.FC<{ burst: ActiveBurst; sparkMultiplier?
           scale={[seg.radius * (0.65 + fade * 0.65), seg.len, seg.radius * (0.65 + fade * 0.65)]}
         >
           <meshBasicMaterial
-            color={seg.bright ? '#ffffff' : bi % 2 === 0 ? '#67e8f9' : color}
+            color={seg.bright ? hdrCoreColor : bi % 2 === 0 ? '#67e8f9' : hdrBoltColor}
             transparent
             opacity={Math.min(1, fade * 1.2)}
             blending={THREE.AdditiveBlending}
             depthWrite={false}
+            toneMapped={false}
           />
         </mesh>
       ))}
 
-      {/* Pooled 3D Flying Plasma Sparks */}
-      {data.sparks.map((sp, si) => {
-        const t = burst.age;
-        return (
-          <mesh
-            key={si}
-            geometry={SHARED_GEO.octa}
-            position={[sp.vx * t, sp.vy * t - 4.8 * t * t, sp.vz * t]}
-            scale={[sp.s, sp.s * 2.2, sp.s]}
-          >
-            <meshBasicMaterial
-              color={si % 3 === 0 ? '#ffffff' : color}
-              transparent
-              opacity={fade}
-              blending={THREE.AdditiveBlending}
-              depthWrite={false}
-            />
-          </mesh>
-        );
-      })}
+      {/* Legacy CPU spark meshes skipped whenever GPU ShaderMaterial particle emitter is active! */}
+      {!useGpuParticles &&
+        data.sparks.map((sp, si) => {
+          const t = burst.age;
+          return (
+            <mesh
+              key={si}
+              geometry={SHARED_GEO.octa}
+              position={[sp.vx * t, sp.vy * t - 4.8 * t * t, sp.vz * t]}
+              scale={[sp.s, sp.s * 2.2, sp.s]}
+            >
+              <meshBasicMaterial
+                color={si % 3 === 0 ? '#ffffff' : color}
+                transparent
+                opacity={fade}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+              />
+            </mesh>
+          );
+        })}
     </group>
   );
 };
@@ -650,6 +656,7 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
   dangerSparkPulse,
   stageId,
   sparkMultiplier = 1,
+  useGpuParticles = true,
 }) => {
   const prunedRef = useRef<number[]>([]);
   const dangerBurst = useMemo<ActiveBurst | null>(
@@ -683,11 +690,20 @@ export const ElectricalVfxLayer: React.FC<ElectricalVfxProps> = ({
   return (
     <group>
       {bursts.map((b) => (
-        <SpecialEffectBurst key={b.id} burst={b} sparkMultiplier={sparkMultiplier} />
+        <SpecialEffectBurst
+          key={b.id}
+          burst={b}
+          sparkMultiplier={sparkMultiplier}
+          useGpuParticles={useGpuParticles}
+        />
       ))}
 
       {dangerBurst && (
-        <SpecialEffectBurst burst={dangerBurst} sparkMultiplier={sparkMultiplier} />
+        <SpecialEffectBurst
+          burst={dangerBurst}
+          sparkMultiplier={sparkMultiplier}
+          useGpuParticles={useGpuParticles}
+        />
       )}
     </group>
   );

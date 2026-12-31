@@ -7,7 +7,7 @@ import http from 'http';
 import multer from 'multer';
 import path from 'path';
 import { Server as SocketIOServer } from 'socket.io';
-import { serializeRoom } from './gameEngine';
+import { applyWinnerDuration, serializeRoom } from './gameEngine';
 import { roomManager } from './roomManager';
 import { AUDIO_DIR, DATA_DIR, ensureDirs, MODELS_DIR, store, TEXTURES_DIR, UPLOADS_DIR } from './store';
 import { DEFAULT_AUDIO_FX, SPECIAL_EFFECTS } from './defaultData';
@@ -289,6 +289,16 @@ app.put('/api/admin/config', requireAdmin, (req, res) => {
       shortCircuitBannerText: String(body.shortCircuitBannerText || base.shortCircuitBannerText).trim().slice(0, 36),
       specialMoveName: String(body.specialMoveName || base.specialMoveName).trim().slice(0, 28),
       specialMeterLabel: String(body.specialMeterLabel || base.specialMeterLabel).trim().slice(0, 20),
+      winnerAutoSyncAudio:
+        typeof body.winnerAutoSyncAudio === 'boolean'
+          ? body.winnerAutoSyncAudio
+          : (base.winnerAutoSyncAudio ?? true),
+      winnerDurationSec: clampNum(
+        body.winnerDurationSec,
+        2,
+        15,
+        base.winnerDurationSec ?? 4
+      ),
       rematchDelayMs: Math.max(2000, Math.min(8000, Number(body.rematchDelayMs) || 3600)),
       stages: safeStages,
       weapons: safeWeapons,
@@ -351,6 +361,12 @@ app.post('/api/admin/fighters', requireAdmin, (req, res) => {
     f.specialEffectId = f.specialEffectId && validEffects.has(f.specialEffectId) ? f.specialEffectId : 'lightning_storm';
     f.introAnimId = f.introAnimId && validIntroAnims.has(f.introAnimId) ? f.introAnimId : 'aura_walk';
     f.introSongDurationSec = clampNum(f.introSongDurationSec, 2, 10, 2);
+    f.winnerAutoSyncAudio =
+      typeof f.winnerAutoSyncAudio === 'boolean' ? f.winnerAutoSyncAudio : null;
+    f.winnerDurationSec =
+      typeof f.winnerDurationSec === 'number' && Number.isFinite(f.winnerDurationSec)
+        ? clampNum(f.winnerDurationSec, 2, 15, 4)
+        : null;
     f.customModelUrl = sanitizeAssetUrl(f.customModelUrl);
     f.customHeadModelUrl = sanitizeAssetUrl(f.customHeadModelUrl);
     f.customFaceTextureUrl = sanitizeAssetUrl(f.customFaceTextureUrl);
@@ -673,6 +689,16 @@ io.on('connection', (socket) => {
   socket.on('room:rematch', () => {
     const room = roomManager.voteRematch(socket.id);
     if (room) io.to(room.code).emit('room:state', serializeRoom(room, false));
+  });
+
+  socket.on('room:winner_duration', (payload: { durationSec?: number }) => {
+    const ref = roomManager.getBySocket(socket.id);
+    if (!ref) return;
+    const sec = Number(payload?.durationSec);
+    if (!Number.isFinite(sec)) return;
+    if (applyWinnerDuration(ref.room, sec)) {
+      io.to(ref.room.code).emit('room:state', serializeRoom(ref.room, false));
+    }
   });
 
   socket.on('room:switch_fighter', () => {

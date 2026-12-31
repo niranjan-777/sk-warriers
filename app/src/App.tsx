@@ -72,6 +72,7 @@ function GameShell() {
   const seqRef = useRef(0);
   const seenAudioEventIds = useRef<Set<number>>(new Set());
   const fightersRef = useRef<FighterConfig[]>([]);
+  const configRef = useRef<GameConfig | null>(null);
   const roomRef = useRef<RoomStateSnapshot | null>(null);
   const mySlotRef = useRef<0 | 1 | null>(null);
   const localAiRef = useRef<LocalAiEngine | null>(null);
@@ -82,6 +83,7 @@ function GameShell() {
   const reconnectInfoRef = useRef<{ roomCode: string; token: string } | null>(null);
 
   fightersRef.current = fighters;
+  configRef.current = config;
   mySlotRef.current = mySlot;
 
   const triggerImpactFlash = useCallback((heavy: boolean) => {
@@ -234,16 +236,35 @@ function GameShell() {
     }
   }, []);
 
-  // (3) Play 2-second Winner Victory Mass Beat + Rayalaseema victory line ONCE on Best-of-3 win
+  // (3) Audio-Synced Winner Victory Dance: resolves exact duration of Victory Voice MP3
+  // -> Intro Song MP3 -> built-in 2s synth beat (or CMS manual override 2–15s) & locks timer ONCE!
   const checkMatchWinnerVoice = useCallback((snap: RoomStateSnapshot) => {
     if (snap.roundPhase === 'match_winner' && snap.matchWinnerSlot !== null) {
       const marker = snap.matchNumber * 10 + snap.matchWinnerSlot;
       if (lastMatchWinnerRef.current !== marker) {
         lastMatchWinnerRef.current = marker;
+        const expectedCode = snap.roomCode;
+        const expectedMatch = snap.matchNumber;
         const winner = snap.players[snap.matchWinnerSlot];
         const wCfg = winner ? fightersRef.current.find((f) => f.id === winner.fighterId) : undefined;
-        audioEngine.playFighterVictoryTrack(wCfg);
-        audioEngine.playFighterVoice(wCfg, 'ko');
+        void (async () => {
+          const dur = await audioEngine.resolveWinnerDurationSec(wCfg, configRef.current);
+          const curr = roomRef.current;
+          if (
+            !curr ||
+            curr.roomCode !== expectedCode ||
+            curr.matchNumber !== expectedMatch ||
+            (curr.roundPhase !== 'match_winner' && curr.roundPhase !== 'ko_slowmo')
+          ) {
+            return;
+          }
+          if (localAiRef.current) {
+            localAiRef.current.setWinnerCelebrationDuration(dur);
+          } else {
+            getSocket().emit('room:winner_duration', { durationSec: dur });
+          }
+          await audioEngine.playWinnerCelebrationAudio(wCfg, dur);
+        })();
       }
     }
   }, []);
@@ -356,7 +377,13 @@ function GameShell() {
     const onDisconnect = () => setConnected(false);
     const onConfigUpdated = (payload: { config: GameConfig; fighters: FighterConfig[] }) => {
       if (payload?.config) setConfig(payload.config);
-      if (payload?.fighters) setFighters(payload.fighters);
+      if (payload?.fighters) {
+        setFighters(payload.fighters);
+        for (const f of payload.fighters) {
+          if (f.voices?.ko?.audioUrl) void audioEngine.preloadClip(f.voices.ko.audioUrl);
+          if (f.introSongUrl) void audioEngine.preloadClip(f.introSongUrl);
+        }
+      }
     };
     const onRoomState = (snap: RoomStateSnapshot) => {
       if (localAiRef.current) return; // ignore socket rooms during local AI mode
@@ -642,6 +669,8 @@ function GameShell() {
 
   const handleRematch = () => {
     audioEngine.ensureUnlocked();
+    audioEngine.stopIntroSong();
+    audioEngine.stopActiveVoice();
     if (localAiRef.current) {
       localAiRef.current.requestRematch();
       const events = localAiRef.current.flushEvents();

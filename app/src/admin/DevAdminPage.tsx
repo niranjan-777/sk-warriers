@@ -1161,6 +1161,90 @@ export const DevAdminPage: React.FC = () => {
                     );
                   })()}
 
+                  {/* Per-Fighter Winner Celebration Duration Override */}
+                  <div className="space-y-2.5 rounded-xl border border-amber-400/35 bg-slate-950/80 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-hud text-sm font-bold uppercase tracking-wider text-amber-300">
+                          Winner Celebration Duration ({draftFighter.shortName})
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          Auto-Sync uses exact length of KO/Victory Voice MP3 → Intro Song MP3 → 2s synth beat (2s–15s).
+                        </p>
+                      </div>
+                      <select
+                        className="rounded-lg border border-amber-400/45 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-amber-200"
+                        value={
+                          draftFighter.winnerAutoSyncAudio === null ||
+                          draftFighter.winnerAutoSyncAudio === undefined
+                            ? 'inherit'
+                            : draftFighter.winnerAutoSyncAudio
+                              ? 'auto'
+                              : 'manual'
+                        }
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === 'inherit') {
+                            setDraftFighter({
+                              ...draftFighter,
+                              winnerAutoSyncAudio: null,
+                              winnerDurationSec: null,
+                            });
+                          } else if (v === 'auto') {
+                            setDraftFighter({
+                              ...draftFighter,
+                              winnerAutoSyncAudio: true,
+                            });
+                          } else {
+                            setDraftFighter({
+                              ...draftFighter,
+                              winnerAutoSyncAudio: false,
+                              winnerDurationSec:
+                                draftFighter.winnerDurationSec ?? config.winnerDurationSec ?? 4,
+                            });
+                          }
+                        }}
+                      >
+                        <option value="inherit">
+                          Inherit Global ({config.winnerAutoSyncAudio !== false ? 'Auto-Sync ON' : `Manual ${(config.winnerDurationSec ?? 4).toFixed(1)}s`})
+                        </option>
+                        <option value="auto">Override: Auto-Sync to Audio Length</option>
+                        <option value="manual">Override: Manual Timer (2s–15s)</option>
+                      </select>
+                    </div>
+
+                    {draftFighter.winnerAutoSyncAudio === false && (
+                      <div className="space-y-1 pt-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-300">Custom Victory Dance Stay Time</span>
+                          <span className="font-hud font-bold text-amber-300">
+                            {(draftFighter.winnerDurationSec ?? config.winnerDurationSec ?? 4).toFixed(1)}s
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={2}
+                          max={15}
+                          step={0.5}
+                          value={draftFighter.winnerDurationSec ?? config.winnerDurationSec ?? 4}
+                          onChange={(e) =>
+                            setDraftFighter({
+                              ...draftFighter,
+                              winnerDurationSec: Number(e.target.value),
+                            })
+                          }
+                          className="w-full accent-amber-400"
+                        />
+                        <div className="flex justify-between text-[10px] text-slate-500">
+                          <span>2s</span>
+                          <span>6s</span>
+                          <span>10s</span>
+                          <span>15s</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex items-center justify-between">
                     <div className="text-xs text-slate-300">
                       Upload custom <code className="text-cyan-300">.mp3/.wav</code> clips per

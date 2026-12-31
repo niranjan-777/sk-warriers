@@ -98,6 +98,8 @@ export const DEFAULT_CONFIG: GameConfig = {
   specialMoveName: 'LAB VIVA PANIC',
   specialMeterLabel: '440V SURGE',
   winnerBannerText: 'MASS VICTORY!',
+  winnerAutoSyncAudio: true,
+  winnerDurationSec: 4,
   rematchDelayMs: 3000,
   announcerSlang: {
     intro: [

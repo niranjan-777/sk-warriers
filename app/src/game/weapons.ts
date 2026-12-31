@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WeaponId } from '../types';
-import { getCopperCoilTexture, getOscilloscopeScreenTexture } from './textures';
+import { getCopperCoilNormalMap, getCopperCoilTexture, getOscilloscopeScreenTexture } from './textures';
 
 export interface WeaponBuildResult {
   rightHandGroup: THREE.Group;
@@ -19,36 +19,47 @@ export function buildWeaponMeshes(weaponId: WeaponId, arcColor: string): WeaponB
   const emissiveMat = new THREE.MeshStandardMaterial({
     color: arcHex,
     emissive: arcHex,
-    emissiveIntensity: 2.2,
-    roughness: 0.2,
-    metalness: 0.1,
+    emissiveIntensity: 3.4,
+    roughness: 0.16,
+    metalness: 0.12,
+    toneMapped: false,
   });
   glowMaterials.push(emissiveMat);
 
   const darkSteel = new THREE.MeshStandardMaterial({
-    color: '#475569',
-    metalness: 0.85,
-    roughness: 0.3,
+    color: '#4b5563',
+    metalness: 0.9,
+    roughness: 0.24,
+    envMapIntensity: 1.25,
   });
-  const forgedRed = new THREE.MeshStandardMaterial({
+  const forgedRed = new THREE.MeshPhysicalMaterial({
     color: '#b91c1c',
-    metalness: 0.45,
-    roughness: 0.38,
+    metalness: 0.42,
+    roughness: 0.3,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.18,
   });
-  const rubberYellow = new THREE.MeshStandardMaterial({
+  const rubberYellow = new THREE.MeshPhysicalMaterial({
     color: '#eab308',
-    metalness: 0.05,
-    roughness: 0.72,
+    metalness: 0.06,
+    roughness: 0.48,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.24,
   });
-  const rubberBlack = new THREE.MeshStandardMaterial({
+  const rubberBlack = new THREE.MeshPhysicalMaterial({
     color: '#111827',
-    metalness: 0.05,
-    roughness: 0.82,
+    metalness: 0.08,
+    roughness: 0.64,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.38,
   });
   const copperMat = new THREE.MeshStandardMaterial({
     map: getCopperCoilTexture(),
-    metalness: 0.88,
-    roughness: 0.28,
+    normalMap: getCopperCoilNormalMap(),
+    normalScale: new THREE.Vector2(1.1, 1.1),
+    metalness: 0.92,
+    roughness: 0.22,
+    envMapIntensity: 1.35,
   });
 
   if (weaponId === 'pipe_wrench') {
@@ -115,8 +126,9 @@ export function buildWeaponMeshes(weaponId: WeaponId, arcColor: string): WeaponB
     const hotMat = new THREE.MeshStandardMaterial({
       color: '#ff6a00',
       emissive: '#ff4500',
-      emissiveIntensity: 3.1,
-      roughness: 0.25,
+      emissiveIntensity: 4.2,
+      roughness: 0.2,
+      toneMapped: false,
     });
     glowMaterials.push(hotMat);
 
@@ -224,12 +236,15 @@ export function buildWeaponMeshes(weaponId: WeaponId, arcColor: string): WeaponB
     bumper.position.z = 0.05;
     shield.add(bumper);
 
-    const crtMat = new THREE.MeshStandardMaterial({
+    const crtMat = new THREE.MeshPhysicalMaterial({
       map: getOscilloscopeScreenTexture(),
       emissiveMap: getOscilloscopeScreenTexture(),
       emissive: new THREE.Color('#22c55e'),
-      emissiveIntensity: 1.5,
-      roughness: 0.15,
+      emissiveIntensity: 2.2,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      toneMapped: false,
     });
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.34), crtMat);
     screen.position.set(0, 0.12, 0.095);

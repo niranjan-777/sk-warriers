@@ -1,4 +1,4 @@
-import { AudioFxSettings, FighterConfig, Gender, VoiceTrigger } from '../types';
+import { AudioFxSettings, FighterConfig, GameConfig, Gender, VoiceTrigger } from '../types';
 
 export const DEFAULT_AUDIO_FX: AudioFxSettings = {
   bassBoostDb: 10,
@@ -361,7 +361,8 @@ class AudioEngine {
   public async playVoiceUrl(
     url: string,
     fxOverride?: Partial<AudioFxSettings>,
-    channel: 'voice' | 'sfx' = 'voice'
+    channel: 'voice' | 'sfx' = 'voice',
+    maxSec?: number
   ): Promise<boolean> {
     if (this.muted) return false;
     this.ensureUnlocked();
@@ -380,22 +381,133 @@ class AudioEngine {
 
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
-      this.connectFxChain(src, fx, this.masterGain, true);
-      if (channel === 'voice') {
-        this.activeVoiceSource = src;
-        src.onended = () => {
-          if (this.activeVoiceSource === src) this.activeVoiceSource = null;
-        };
+
+      const rate = Math.max(0.6, Math.min(1.5, fx.pitchRate));
+      if (maxSec && maxSec > 0) {
+        const now = this.ctx.currentTime;
+        const dur = Math.max(0.5, Math.min(15, maxSec));
+        const fade = this.ctx.createGain();
+        fade.gain.setValueAtTime(1.0, now);
+        fade.gain.setValueAtTime(1.0, now + Math.max(0.25, dur - 0.3));
+        fade.gain.linearRampToValueAtTime(0.001, now + dur);
+        this.connectFxChain(src, fx, fade, true);
+        fade.connect(this.masterGain);
+        if (channel === 'voice') {
+          this.activeVoiceSource = src;
+          src.onended = () => {
+            if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+          };
+        } else {
+          this.activeSfxSource = src;
+          src.onended = () => {
+            if (this.activeSfxSource === src) this.activeSfxSource = null;
+          };
+        }
+        src.start(now);
+        const clipLen = buffer.duration / rate;
+        if (clipLen > dur + 0.05) {
+          src.stop(now + dur + 0.06);
+        }
       } else {
-        this.activeSfxSource = src;
-        src.onended = () => {
-          if (this.activeSfxSource === src) this.activeSfxSource = null;
-        };
+        this.connectFxChain(src, fx, this.masterGain, true);
+        if (channel === 'voice') {
+          this.activeVoiceSource = src;
+          src.onended = () => {
+            if (this.activeVoiceSource === src) this.activeVoiceSource = null;
+          };
+        } else {
+          this.activeSfxSource = src;
+          src.onended = () => {
+            if (this.activeSfxSource === src) this.activeSfxSource = null;
+          };
+        }
+        src.start();
       }
-      src.start();
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /** Returns decoded playback duration in seconds for a cached/remote audio clip (or null on failure). */
+  public async getClipDurationSec(url?: string | null): Promise<number | null> {
+    if (!url) return null;
+    try {
+      if (!this.audioCache.has(url)) {
+        // Use AudioContext decode even if muted or suspended so duration sync always works!
+        await this.preloadClip(url);
+      }
+      const buffer = this.audioCache.get(url);
+      if (buffer && Number.isFinite(buffer.duration) && buffer.duration > 0) {
+        return buffer.duration;
+      }
+    } catch {
+      // Fallback below
+    }
+    return null;
+  }
+
+  /**
+   * Resolves Winner Victory Dance stay duration (clamped 2s–15s):
+   * - If Auto-Sync is OFF (per-fighter override or global): returns manual override slider value.
+   * - If Auto-Sync is ON (default): priority = uploaded Victory Voice MP3 (`voices.ko.audioUrl`)
+   *   -> uploaded Intro Song MP3 (`introSongUrl`) -> built-in 2.0s synth beat.
+   */
+  public async resolveWinnerDurationSec(
+    fighter?: FighterConfig,
+    config?: GameConfig | null
+  ): Promise<number> {
+    const autoSync = fighter?.winnerAutoSyncAudio ?? config?.winnerAutoSyncAudio ?? true;
+    const manualSec = Math.max(
+      2,
+      Math.min(15, Number(fighter?.winnerDurationSec ?? config?.winnerDurationSec ?? 4) || 4)
+    );
+    if (!autoSync) return manualSec;
+
+    const rate = Math.max(0.6, Math.min(1.5, fighter?.audioFx?.pitchRate ?? 1.0));
+    const koUrl = fighter?.voices?.ko?.audioUrl;
+    if (koUrl) {
+      const dur = await this.getClipDurationSec(koUrl);
+      if (dur !== null) return Math.max(2, Math.min(15, Number((dur / rate).toFixed(2))));
+    }
+    const introUrl = fighter?.introSongUrl;
+    if (introUrl) {
+      const dur = await this.getClipDurationSec(introUrl);
+      if (dur !== null) return Math.max(2, Math.min(15, Number((dur / rate).toFixed(2))));
+    }
+    return 2.0;
+  }
+
+  /**
+   * Plays the winner's priority celebration audio synced to `durationSec` (decoupled from graphics tier!).
+   * Priority: Victory Voice MP3 -> Intro Song MP3 -> built-in 2s Victory Mass Beat + TTS line.
+   */
+  public async playWinnerCelebrationAudio(
+    fighter: FighterConfig | undefined,
+    durationSec: number
+  ): Promise<void> {
+    if (this.muted) return;
+    this.stopIntroSong();
+    this.stopActiveVoice();
+    const clamped = Math.max(2, Math.min(15, durationSec));
+
+    if (fighter?.voices?.ko?.audioUrl) {
+      this.duckBgm(clamped);
+      const ok = await this.playVoiceUrl(
+        fighter.voices.ko.audioUrl,
+        fighter.audioFx,
+        'voice',
+        clamped
+      );
+      if (ok) return;
+    }
+    if (fighter?.introSongUrl) {
+      const ok = await this.playIntroSong(fighter.introSongUrl, clamped, fighter.audioFx);
+      if (ok) return;
+    }
+    this.playMassEntryBeat(fighter, Math.min(4.0, Math.max(2.0, clamped)), 'victory');
+    if (fighter?.voices?.ko?.text) {
+      this.speakFallback(fighter.voices.ko.text, fighter.gender, fighter.voicePitch);
     }
   }
 
@@ -734,7 +846,7 @@ class AudioEngine {
 
       const fadeGain = this.ctx.createGain();
       const now = this.ctx.currentTime;
-      const dur = Math.max(1.5, Math.min(10, maxSec));
+      const dur = Math.max(1.5, Math.min(15, maxSec));
       this.duckBgm(dur);
       fadeGain.gain.setValueAtTime(0.92, now);
       fadeGain.gain.setValueAtTime(0.92, now + Math.max(0.4, dur - 0.35));

@@ -12,6 +12,7 @@ import {
   updateHumanoidAnimation,
 } from './humanoidAnimator';
 import { instantiateCachedModel, loadAndPinModel } from './modelCache';
+import { getAuraFadeAlphaTexture, getFabricNormalMap } from './textures';
 import { buildWeaponMeshes } from './weapons';
 
 interface Fighter3DProps {
@@ -28,6 +29,8 @@ interface Fighter3DProps {
   slideInDir?: -1 | 0 | 1;
   disableLerp?: boolean;
   allowCustomModel?: boolean;
+  clearcoatEnabled?: boolean;
+  normalMapsEnabled?: boolean;
 }
 
 /**
@@ -50,6 +53,8 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
   slideInDir = 0,
   disableLerp = false,
   allowCustomModel = true,
+  clearcoatEnabled = true,
+  normalMapsEnabled = true,
 }) => {
   const containerRef = useRef<THREE.Group>(null);
   const shadowDiscRef = useRef<THREE.Mesh>(null);
@@ -125,15 +130,50 @@ export const Fighter3D: React.FC<Fighter3DProps> = ({
         if (cancelled) return;
         const scene = instantiateCachedModel(entry);
         const rigMap = buildHumanoidRigMap(scene);
+        const auraAlpha = getAuraFadeAlphaTexture();
+
+        // Calibrate avatar PBR values (roughness/metalness/IBL reflections + subtle fabric normal map)
+        const fabricNrm = normalMapsEnabled ? getFabricNormalMap() : null;
+        scene.traverse((obj) => {
+          const m = obj as THREE.Mesh;
+          if (!m.isMesh || !m.material) return;
+          const calibrate = (mat: THREE.Material) => {
+            const std = mat as THREE.MeshStandardMaterial;
+            if (!('roughness' in std)) return;
+            const n = (std.name || m.name || '').toLowerCase();
+            if (/eye|glass|visor|shoe|boot|leather|belt/.test(n)) {
+              std.roughness = Math.min(std.roughness ?? 0.35, 0.28);
+              std.metalness = Math.max(std.metalness ?? 0.1, 0.18);
+            } else if (/hair/.test(n)) {
+              std.roughness = 0.44;
+              std.metalness = 0.22;
+            } else if (/skin|head|face|body/.test(n)) {
+              std.roughness = clearcoatEnabled ? 0.52 : 0.62;
+              std.metalness = 0.04;
+            } else {
+              std.roughness = Math.max(0.45, Math.min(0.84, std.roughness ?? 0.72));
+              if (fabricNrm && !std.normalMap) {
+                std.normalMap = fabricNrm;
+                std.normalScale = new THREE.Vector2(0.28, 0.28);
+              }
+            }
+            if ('envMapIntensity' in std) std.envMapIntensity = 0.95;
+            std.needsUpdate = true;
+          };
+          if (Array.isArray(m.material)) m.material.forEach(calibrate);
+          else calibrate(m.material);
+        });
 
         const auraMat = new THREE.MeshStandardMaterial({
           color: config.arcColor,
           emissive: new THREE.Color(config.arcColor),
-          emissiveIntensity: 3.0,
+          emissiveIntensity: 3.4,
+          alphaMap: auraAlpha,
           transparent: true,
           opacity: 0,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
+          toneMapped: false,
         });
         const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.018, 8, 28), auraMat);
         auraRing.rotation.x = Math.PI / 2;

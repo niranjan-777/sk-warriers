@@ -105,6 +105,8 @@ export interface FighterConfig {
   specialSfxUrl?: string | null;
   introSongUrl?: string | null;
   introSongDurationSec?: number;
+  winnerAutoSyncAudio?: boolean | null;
+  winnerDurationSec?: number | null;
   introAnimId?: IntroAnimId;
   customIntroAnimUrl?: string | null;
   customSpecialAnimUrl?: string | null;
@@ -153,6 +155,8 @@ export interface GameConfig {
   specialMoveName: string;
   specialMeterLabel: string;
   winnerBannerText: string;
+  winnerAutoSyncAudio?: boolean;
+  winnerDurationSec?: number;
   rematchDelayMs: number;
   announcerSlang: {
     intro: string[];

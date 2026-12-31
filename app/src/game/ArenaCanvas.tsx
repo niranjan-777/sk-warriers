@@ -7,6 +7,13 @@ import { ArenaEnvironment } from './arenas';
 import { SpectatorCrowd } from './crowd';
 import { Fighter3D } from './Fighter3D';
 import { FightCamera } from './FightCamera';
+import { GpuBurstRequest, GpuParticleSystem } from './gpuParticles';
+import {
+  FloorPlanarReflector,
+  PostProcessingStack,
+  SceneIBL,
+  VolumetricLightShafts,
+} from './renderingPipeline';
 import { ActiveBurst, ElectricalVfxLayer } from './vfx';
 
 /** Updates renderer pixelRatio & shadows dynamically WITHOUT destroying the WebGL context or models! */
@@ -91,13 +98,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   const shakeRef = useRef(0);
   const tiltRef = useRef(0);
   const specialFocusRef = useRef(0);
+  const gpuSeqRef = useRef(1);
   const [bursts, setBursts] = useState<ActiveBurst[]>([]);
+  const [gpuRequests, setGpuRequests] = useState<GpuBurstRequest[]>([]);
   const [dangerPulse, setDangerPulse] = useState(0);
   const seenEvents = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     seenEvents.current.clear();
     setBursts([]);
+    setGpuRequests([]);
     setDangerPulse(0);
   }, [sessionNonce]);
 
@@ -106,6 +116,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
   useEffect(() => {
     const newBursts: ActiveBurst[] = [];
+    const newGpu: GpuBurstRequest[] = [];
     for (const evt of incomingEvents) {
       if (seenEvents.current.has(evt.id)) continue;
       seenEvents.current.add(evt.id);
@@ -122,6 +133,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         newBursts.push(
           { id: evt.id * 10 + 1, x: px0, y: 1.05, color: p0Color, heavy: true, age: 0, maxAge: 0.75 },
           { id: evt.id * 10 + 2, x: px1, y: 1.05, color: p1Color, heavy: true, age: 0, maxAge: 0.75 }
+        );
+        newGpu.push(
+          { seq: gpuSeqRef.current++, x: px0, y: 1.05, color: p0Color, count: 44, speed: 4.5, size: 0.24, life: 0.85, gravity: 4.2 },
+          { seq: gpuSeqRef.current++, x: px1, y: 1.05, color: p1Color, count: 44, speed: 4.5, size: 0.24, life: 0.85, gravity: 4.2 }
         );
         shakeRef.current = Math.max(shakeRef.current, 0.55);
       } else if (evt.type === 'hit' || evt.type === 'counter_shock') {
@@ -142,6 +157,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           age: 0,
           maxAge: evt.heavy ? 0.56 : 0.34,
         });
+        newGpu.push({
+          seq: gpuSeqRef.current++,
+          x: evt.x * xSign,
+          y: evt.y,
+          color: evt.color || '#22d3ee',
+          count: evt.heavy ? 48 : 22,
+          speed: evt.heavy ? 6.5 : 4.2,
+          size: evt.heavy ? 0.26 : 0.18,
+          life: evt.heavy ? 0.65 : 0.42,
+          gravity: 8.5,
+        });
       } else if (evt.type === 'block') {
         shakeRef.current = Math.max(shakeRef.current, 0.28);
         newBursts.push({
@@ -152,6 +178,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           heavy: false,
           age: 0,
           maxAge: 0.28,
+        });
+        newGpu.push({
+          seq: gpuSeqRef.current++,
+          x: evt.x * xSign,
+          y: evt.y,
+          color: '#fde047',
+          count: 18,
+          speed: 3.8,
+          size: 0.17,
+          life: 0.36,
+          gravity: 7.5,
         });
       } else if (evt.type === 'dash' || evt.type === 'special_start') {
         newBursts.push({
@@ -164,6 +201,17 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           specialEffectId: evt.type === 'special_start' ? evt.specialEffectId : undefined,
           age: 0,
           maxAge: evt.type === 'special_start' ? 1.15 : 0.26,
+        });
+        newGpu.push({
+          seq: gpuSeqRef.current++,
+          x: evt.x * xSign,
+          y: evt.type === 'dash' ? 0.18 : evt.y,
+          color: evt.type === 'dash' ? '#e2e8f0' : evt.color || '#22d3ee',
+          count: evt.type === 'special_start' ? 78 : 16,
+          speed: evt.type === 'special_start' ? 8.2 : 2.8,
+          size: evt.type === 'special_start' ? 0.32 : 0.2,
+          life: evt.type === 'special_start' ? 1.1 : 0.45,
+          gravity: evt.type === 'dash' ? -1.5 : 6.5,
         });
         if (evt.type === 'special_start') {
           shakeRef.current = 1.6;
@@ -187,12 +235,26 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           age: 0,
           maxAge: 1.45,
         });
+        newGpu.push({
+          seq: gpuSeqRef.current++,
+          x: evt.x * xSign,
+          y: evt.y,
+          color: evt.color || '#22d3ee',
+          count: 110,
+          speed: 9.2,
+          size: 0.34,
+          life: 1.35,
+          gravity: 7.2,
+        });
       }
     }
 
     if (newBursts.length > 0) {
       const cap = quality.level === 'low' ? 6 : 12;
       setBursts((prev) => [...prev.slice(-cap), ...newBursts]);
+    }
+    if (newGpu.length > 0) {
+      setGpuRequests((prev) => [...prev.slice(-16), ...newGpu]);
     }
   }, [incomingEvents, onImpactFlash, quality.level, xSign, fighters, roomStateRef]);
 
@@ -245,9 +307,10 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         antialias: quality.level !== 'low',
         powerPreference: quality.level === 'low' ? 'default' : 'high-performance',
         toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 1.08,
+        toneMappingExposure: 0.98,
       }}
       onCreated={({ gl }) => {
+        gl.shadowMap.type = THREE.PCFSoftShadowMap;
         gl.domElement.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
         });
@@ -256,6 +319,14 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
       className="h-full w-full"
     >
       <QualityApplier quality={quality} />
+      {/* Procedural HDR Image-Based Lighting (IBL) — zero download, offline-safe */}
+      <SceneIBL stageId={stageId} enabled={quality.ibl} blackout={blackout} />
+      {/* Floor-Only Planar Reflections on polished Academic Corridor & EEE Lab floors (HIGH tier) */}
+      <FloorPlanarReflector
+        enabled={quality.planarReflections && !spotlightHero}
+        stageId={stageId}
+        blackout={blackout}
+      />
       <ArenaEnvironment
         stageId={stageId}
         collegeName={config.collegeName}
@@ -263,6 +334,15 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         heavyPulse={dangerPulse}
         shadowMapSize={quality.shadowMapSize}
         dustCount={quality.dustCount}
+        normalAlphaMaps={quality.normalAlphaMaps}
+        clearcoat={quality.clearcoat}
+        planarReflections={quality.planarReflections && !spotlightHero}
+      />
+      {/* Volumetric God-Ray Light Shafts (HIGH tier) */}
+      <VolumetricLightShafts
+        enabled={quality.volumetricLight}
+        stageId={stageId}
+        blackout={blackout}
       />
 
       {/* Cloned real 3D student avatar cheering crowd (4-6 instances, ZERO stick figures!) */}
@@ -322,6 +402,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           previewPose={spotlightAnim || heroFighter.introAnimId || 'aura_walk'}
           showSpeechBubble={false}
           allowCustomModel={true}
+          clearcoatEnabled={quality.clearcoat}
+          normalMapsEnabled={quality.normalAlphaMaps}
         />
       )}
 
@@ -339,6 +421,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 0}
           allowCustomModel={true}
+          clearcoatEnabled={quality.clearcoat}
+          normalMapsEnabled={quality.normalAlphaMaps}
         />
       )}
 
@@ -356,6 +440,8 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
           previewPose={lobbyShowcase ? 'idle' : undefined}
           isSelf={!lobbyShowcase && mySlot === 1}
           allowCustomModel={true}
+          clearcoatEnabled={quality.clearcoat}
+          normalMapsEnabled={quality.normalAlphaMaps}
         />
       )}
 
@@ -364,12 +450,32 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         onDowngrade={onAutoDowngrade}
       />
 
+      {/* GPU-Accelerated ShaderMaterial Particle Emitters */}
+      {quality.gpuParticles && (
+        <GpuParticleSystem
+          requests={gpuRequests}
+          sparkMultiplier={quality.sparkMultiplier}
+        />
+      )}
+
       <ElectricalVfxLayer
         bursts={bursts}
         onPrune={handlePrune}
         dangerSparkPulse={dangerPulse}
         stageId={stageId}
         sparkMultiplier={quality.sparkMultiplier}
+        useGpuParticles={quality.gpuParticles}
+      />
+
+      {/* Post-Processing Composer: HalfFloatType HDR Bloom (HIGH/MED) + Velocity Motion Blur (HIGH) */}
+      <PostProcessingStack
+        bloomEnabled={quality.bloom}
+        bloomStrength={quality.bloomStrength}
+        bloomThreshold={quality.bloomThreshold}
+        bloomRadius={quality.bloomRadius}
+        motionBlurEnabled={quality.motionBlur}
+        shakeRef={shakeRef}
+        specialFocusRef={specialFocusRef}
       />
     </Canvas>
   );

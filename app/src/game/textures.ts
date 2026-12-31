@@ -428,3 +428,220 @@ export function getFaceTexture(skinColor: string): THREE.CanvasTexture {
 
   return finalize(key, c, 1, 1);
 }
+
+/**
+ * Generates a linear tangent-space Sobel normal map directly from an existing
+ * albedo CanvasTexture so brick walls, floors, bark, fabrics, and copper coils
+ * gain crisp micro-surface relief with zero extra geometry or network download.
+ */
+function buildNormalFromTexture(
+  key: string,
+  src: THREE.CanvasTexture,
+  strength = 2.4
+): THREE.CanvasTexture {
+  if (textureCache.has(key)) return textureCache.get(key)!;
+  const srcImg = src.image as HTMLCanvasElement;
+  const w = Math.min(256, srcImg.width || 256);
+  const h = Math.min(256, srcImg.height || 256);
+
+  const [sc, sctx] = makeCanvas(w, h);
+  sctx.drawImage(srcImg, 0, 0, w, h);
+  const pixels = sctx.getImageData(0, 0, w, h).data;
+
+  const height = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    height[i] = (pixels[o] * 0.299 + pixels[o + 1] * 0.587 + pixels[o + 2] * 0.114) / 255;
+  }
+
+  const [nc, nctx] = makeCanvas(w, h);
+  const out = nctx.createImageData(w, h);
+  const od = out.data;
+
+  const sample = (x: number, y: number) => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return height[wy * w + wx];
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sample(x - 1, y - 1);
+      const t = sample(x, y - 1);
+      const tr = sample(x + 1, y - 1);
+      const l = sample(x - 1, y);
+      const r = sample(x + 1, y);
+      const bl = sample(x - 1, y + 1);
+      const b = sample(x, y + 1);
+      const br = sample(x + 1, y + 1);
+
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      const dz = 1.0;
+      const inv = 1.0 / Math.hypot(dx, dy, dz);
+
+      const o = (y * w + x) * 4;
+      od[o] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+      od[o + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+      od[o + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+      od[o + 3] = 255;
+    }
+  }
+  nctx.putImageData(out, 0, 0);
+  return finalize(key, nc, src.repeat.x, src.repeat.y, false);
+}
+
+export function getRedBrickNormalMap(repeatX = 4, repeatY = 2): THREE.CanvasTexture {
+  const base = getRedBrickTexture(repeatX, repeatY);
+  return buildNormalFromTexture(`nrm_brick_${repeatX}_${repeatY}`, base, 3.2);
+}
+
+export function getTerrazzoNormalMap(repeatX = 10, repeatY = 4): THREE.CanvasTexture {
+  const base = getTerrazzoFloorTexture(repeatX, repeatY);
+  return buildNormalFromTexture(`nrm_terrazzo_${repeatX}_${repeatY}`, base, 1.5);
+}
+
+export function getLabFloorNormalMap(repeatX = 8, repeatY = 4): THREE.CanvasTexture {
+  const base = getLabFloorTexture(repeatX, repeatY);
+  return buildNormalFromTexture(`nrm_lab_${repeatX}_${repeatY}`, base, 2.0);
+}
+
+export function getCampusGroundNormalMap(repeatX = 16, repeatY = 10): THREE.CanvasTexture {
+  const base = getCampusGroundTexture(repeatX, repeatY);
+  return buildNormalFromTexture(`nrm_ground_${repeatX}_${repeatY}`, base, 3.4);
+}
+
+export function getCopperCoilNormalMap(): THREE.CanvasTexture {
+  const base = getCopperCoilTexture();
+  return buildNormalFromTexture('nrm_copper_coil', base, 3.8);
+}
+
+export function getBarkNormalMap(): THREE.CanvasTexture {
+  const base = getBarkTexture();
+  return buildNormalFromTexture('nrm_bark', base, 3.6);
+}
+
+export function getFabricNormalMap(): THREE.CanvasTexture {
+  const key = 'nrm_fabric_weave';
+  if (textureCache.has(key)) return textureCache.get(key)!;
+  const [c, ctx] = makeCanvas(128, 128);
+  for (let y = 0; y < 128; y += 2) {
+    for (let x = 0; x < 128; x += 2) {
+      const warp = ((x + y) & 2) === 0;
+      const nx = warp ? 156 : 102;
+      const ny = warp ? 108 : 152;
+      ctx.fillStyle = `rgb(${nx},${ny},240)`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  return finalize(key, c, 4, 4, false);
+}
+
+export function getMetalPanelNormalMap(): THREE.CanvasTexture {
+  const key = 'nrm_metal_panel';
+  if (textureCache.has(key)) return textureCache.get(key)!;
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = 'rgb(128,128,255)';
+  ctx.fillRect(0, 0, 256, 256);
+  // Subtle recessed border seam + corner rivets
+  ctx.strokeStyle = 'rgb(80,80,220)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(10, 10, 236, 236);
+  for (const [rx, ry] of [
+    [22, 22],
+    [234, 22],
+    [22, 234],
+    [234, 234],
+    [128, 22],
+    [128, 234],
+  ]) {
+    const g = ctx.createRadialGradient(rx - 2, ry - 2, 1, rx, ry, 7);
+    g.addColorStop(0, 'rgb(190,190,255)');
+    g.addColorStop(1, 'rgb(95,95,230)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return finalize(key, c, 1, 1, false);
+}
+
+/** Alpha-cutout chain-link / electrical safety grate texture (alphaTest >= 0.45) */
+export function getElectricalGrateAlphaTexture(repeatX = 3, repeatY = 2): THREE.CanvasTexture {
+  const key = `grate_alpha_${repeatX}_${repeatY}`;
+  if (textureCache.has(key)) return textureCache.get(key)!;
+  const [c, ctx] = makeCanvas(128, 128);
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 9;
+  for (let i = -128; i <= 256; i += 32) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i + 128, 0);
+    ctx.lineTo(i, 128);
+    ctx.stroke();
+  }
+  // Thin border frame bars
+  ctx.lineWidth = 6;
+  ctx.strokeRect(0, 0, 128, 128);
+  return finalize(key, c, repeatX, repeatY, false);
+}
+
+/** Alpha-cutout neem foliage branch cluster for crisp campus canopy cards */
+export function getNeemLeafClusterTexture(): THREE.CanvasTexture {
+  const key = 'neem_leaf_cluster';
+  if (textureCache.has(key)) return textureCache.get(key)!;
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Central woody stem
+  ctx.strokeStyle = '#4b3621';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(128, 240);
+  ctx.quadraticCurveTo(120, 140, 130, 32);
+  ctx.stroke();
+
+  // Compound curved neem leaflets radiating cleanly
+  for (let i = 0; i < 14; i++) {
+    const t = i / 13;
+    const side = i % 2 === 0 ? -1 : 1;
+    const sx = 126 + side * 4;
+    const sy = 212 - t * 165;
+    const ang = side * (0.65 + (1 - t) * 0.45) - 0.15;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    const len = 62 * (0.55 + Math.sin(t * Math.PI) * 0.55);
+    const g = ctx.createLinearGradient(0, -14, len, 14);
+    g.addColorStop(0, '#27592a');
+    g.addColorStop(0.55, '#3e7f3a');
+    g.addColorStop(1, '#68a647');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len * 0.42, -16, len, -2);
+    ctx.quadraticCurveTo(len * 0.48, 16, 0, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  return finalize(key, c, 1, 1, true);
+}
+
+/** Soft radial alpha mask for energy aura rings & dust motes */
+export function getAuraFadeAlphaTexture(): THREE.CanvasTexture {
+  const key = 'aura_fade_alpha';
+  if (textureCache.has(key)) return textureCache.get(key)!;
+  const [c, ctx] = makeCanvas(128, 128);
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0.65)');
+  g.addColorStop(0.85, 'rgba(255,255,255,0.12)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return finalize(key, c, 1, 1, false);
+}

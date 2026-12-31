@@ -348,6 +348,96 @@ async function runTests() {
     `status=${badConfig.status}`
   );
 
+  // --- TEST 8: Audio-Synced Winner Victory Dance (5.2s clip) & clamping ---
+  const origCfg = boot.config;
+  const clampResp = await fetch(`${BASE}/api/admin/config`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': goodAuth.token },
+    body: JSON.stringify({ ...origCfg, winnerAutoSyncAudio: true, winnerDurationSec: 99 }),
+  });
+  const clampJson = await clampResp.json();
+  // Restore clean config
+  await fetch(`${BASE}/api/admin/config`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'x-admin-token': goodAuth.token },
+    body: JSON.stringify({
+      ...origCfg,
+      winnerAutoSyncAudio: origCfg.winnerAutoSyncAudio ?? true,
+      winnerDurationSec: origCfg.winnerDurationSec ?? 4,
+    }),
+  });
+
+  // Simulate Best-of-3 final KO with a 5.2s audio-synced Victory Dance
+  const wr = {
+    code: 'WINSYN',
+    isAiMode: false,
+    aiDifficulty: 'medium',
+    phase: 'fighting',
+    roundPhase: 'intro',
+    roundNumber: 1,
+    matchNumber: 1,
+    isFinalRound: false,
+    matchWinnerSlot: null,
+    winnerDurationLocked: false,
+    rematchVotes: [false, false],
+    roundTimer: 99,
+    phaseTimer: 0,
+    stageId: 'academic_corridor',
+    timeScale: 1,
+    hitstopTimer: 0,
+    blackout: 0,
+    winnerSlot: null,
+    bannerText: '',
+    bannerSubtext: '',
+    players: [
+      engine.createFighterRuntime(0, 'a', 'P1', 'rajesh', 0),
+      engine.createFighterRuntime(1, 'b', 'P2', 'vani', 0),
+    ],
+    inputs: [engine.emptyInput(), engine.emptyInput()],
+    events: [],
+    nextEventId: 1,
+    createdAt: Date.now(),
+    lastActivityAt: Date.now(),
+  };
+  wr.players[0].roundWins = 1; // Win 1 more round => Best-of-3 match win!
+  engine.startNewRound(wr, false, false);
+  wr.players[0].roundWins = 1;
+  for (let t = 0; t < 180; t++) {
+    engine.stepRoom(wr, 1 / 60);
+    if (wr.roundPhase === 'active') break;
+  }
+  wr.players[0].x = -0.7;
+  wr.players[1].x = 0.7;
+  wr.players[1].hp = 4;
+  wr.inputs[0].heavy = true;
+  let reachedWinner = false;
+  for (let t = 0; t < 180; t++) {
+    engine.stepRoom(wr, 1 / 60);
+    if (wr.roundPhase === 'match_winner') {
+      reachedWinner = true;
+      break;
+    }
+  }
+  const applied = reachedWinner ? engine.applyWinnerDuration(wr, 5.2) : false;
+  const secondApplyBlocked = reachedWinner ? !engine.applyWinnerDuration(wr, 12.0) : false;
+  // Advance 4.8s -> must STILL be in match_winner dancing!
+  for (let t = 0; t < Math.floor(4.8 * 60); t++) engine.stepRoom(wr, 1 / 60);
+  const stillDancingAt48 = wr.roundPhase === 'match_winner';
+  // Advance another 0.6s (total 5.4s) -> must transition cleanly to match_over!
+  for (let t = 0; t < Math.floor(0.6 * 60); t++) engine.stepRoom(wr, 1 / 60);
+  const endedAt54 = wr.roundPhase === 'match_over';
+
+  check(
+    'Winner Victory Dance 5.2s Audio Sync & Clamping',
+    clampResp.ok &&
+      clampJson.config?.winnerDurationSec === 15 &&
+      applied &&
+      secondApplyBlocked &&
+      stillDancingAt48 &&
+      endedAt54,
+    `cfgClamped=${clampJson.config?.winnerDurationSec}, applied=${applied}, singleShotLock=${secondApplyBlocked}, dancingAt4.8s=${stillDancingAt48}, matchOverAt5.4s=${endedAt54}`
+  );
+
   // Summary
   const failed = results.filter((x) => !x.ok);
   console.log(`\nSUMMARY: ${results.length - failed.length}/${results.length} passed`);

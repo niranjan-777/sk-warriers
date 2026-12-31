@@ -8,6 +8,17 @@ export interface QualityPreset {
   shadowMapSize: number;
   antialias: boolean;
   loadCustomModels: boolean;
+  normalAlphaMaps: boolean;
+  ibl: boolean;
+  clearcoat: boolean;
+  planarReflections: boolean;
+  gpuParticles: boolean;
+  volumetricLight: boolean;
+  bloom: boolean;
+  bloomStrength: number;
+  bloomThreshold: number;
+  bloomRadius: number;
+  motionBlur: boolean;
   sparkMultiplier: number;
   dustCount: number;
 }
@@ -17,36 +28,69 @@ export const QUALITY_PRESETS: Record<QualityLevel, QualityPreset> = {
     level: 'low',
     label: 'LOW (FAST)',
     dpr: [1, 1],
-    shadows: false,
-    shadowMapSize: 256,
+    shadows: true,
+    shadowMapSize: 512,
     antialias: false,
-    // Always keep uploaded custom 3D avatars loaded on EVERY quality level (never swap to default mid-match!)
+    // Always keep uploaded custom 3D avatars & full audio active across EVERY tier!
     loadCustomModels: true,
+    normalAlphaMaps: true,
+    ibl: false,
+    clearcoat: false,
+    planarReflections: false,
+    gpuParticles: true,
+    volumetricLight: false,
+    bloom: false,
+    bloomStrength: 0,
+    bloomThreshold: 1.0,
+    bloomRadius: 0,
+    motionBlur: false,
     sparkMultiplier: 0.45,
-    dustCount: 45,
+    dustCount: 48,
   },
   medium: {
     level: 'medium',
     label: 'BALANCED',
     dpr: [1, 1.25],
     shadows: true,
-    shadowMapSize: 512,
+    shadowMapSize: 1024,
     antialias: true,
     loadCustomModels: true,
-    sparkMultiplier: 0.75,
-    dustCount: 100,
+    normalAlphaMaps: true,
+    ibl: true,
+    clearcoat: true,
+    planarReflections: false,
+    gpuParticles: true,
+    volumetricLight: false,
+    bloom: true,
+    bloomStrength: 0.4,
+    bloomThreshold: 0.96,
+    bloomRadius: 0.34,
+    motionBlur: false,
+    sparkMultiplier: 0.78,
+    dustCount: 110,
   },
   high: {
     level: 'high',
     label: 'HIGH',
-    // Strictly cap DPR at 1.5 across all devices for consistent 60 FPS & thermal safety
+    // Cap DPR at 1.5 across all devices for crisp 60 FPS & thermal safety
     dpr: [1, Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1.5, 1.5)],
     shadows: true,
-    shadowMapSize: 512,
+    shadowMapSize: 1024,
     antialias: true,
     loadCustomModels: true,
+    normalAlphaMaps: true,
+    ibl: true,
+    clearcoat: true,
+    planarReflections: true,
+    gpuParticles: true,
+    volumetricLight: true,
+    bloom: true,
+    bloomStrength: 0.72,
+    bloomThreshold: 0.9,
+    bloomRadius: 0.46,
+    motionBlur: true,
     sparkMultiplier: 1.0,
-    dustCount: 160,
+    dustCount: 180,
   },
 };
 

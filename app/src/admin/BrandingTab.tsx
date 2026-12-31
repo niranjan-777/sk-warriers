@@ -143,6 +143,55 @@ export const BrandingTab: React.FC<BrandingTabProps> = ({
         </label>
       </div>
 
+      {/* Winner Celebration Duration (Global Auto-Sync + Manual 2-15s Override) */}
+      <div className="space-y-3 rounded-2xl border border-amber-400/35 bg-slate-900/70 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-hud text-sm font-bold uppercase tracking-wider text-amber-300">
+              Winner Celebration Duration (Best-of-3 Final Dance)
+            </h3>
+            <p className="text-xs text-slate-400">
+              Priority when Auto-Sync is ON: Victory Voice MP3 → Intro Song MP3 → built-in 2s synth beat (clamped 2s–15s).
+            </p>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-500/10 px-3 py-2 text-xs font-bold uppercase text-cyan-200">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-cyan-400"
+              checked={config.winnerAutoSyncAudio !== false}
+              onChange={(e) => updateField('winnerAutoSyncAudio', e.target.checked)}
+            />
+            Auto-Sync to Audio Length
+          </label>
+        </div>
+
+        <div className={`space-y-1.5 ${config.winnerAutoSyncAudio !== false ? 'opacity-55' : ''}`}>
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold uppercase text-slate-300">
+              Manual Override Slider (used when Auto-Sync is OFF)
+            </span>
+            <span className="font-hud text-sm font-bold text-amber-300">
+              {(config.winnerDurationSec ?? 4).toFixed(1)}s
+            </span>
+          </div>
+          <input
+            type="range"
+            min={2}
+            max={15}
+            step={0.5}
+            value={config.winnerDurationSec ?? 4}
+            onChange={(e) => updateField('winnerDurationSec', Number(e.target.value))}
+            className="w-full accent-amber-400"
+          />
+          <div className="flex justify-between text-[10px] text-slate-500">
+            <span>2s</span>
+            <span>6s</span>
+            <span>10s</span>
+            <span>15s</span>
+          </div>
+        </div>
+      </div>
+
       {/* Stage Names */}
       <div className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
         <h3 className="font-hud text-sm font-bold uppercase tracking-wider text-amber-300">

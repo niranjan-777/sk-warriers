@@ -26,6 +26,8 @@ export interface RoomInternal {
   matchNumber: number;
   isFinalRound: boolean;
   matchWinnerSlot: 0 | 1 | null;
+  winnerDurationLocked?: boolean;
+  pendingWinnerDurationSec?: number;
   rematchVotes: [boolean, boolean];
   roundTimer: number;
   phaseTimer: number;
@@ -152,6 +154,8 @@ export function startNewRound(room: RoomInternal, incrementRound: boolean, newMa
   const isFinal = p0.roundWins === 1 && p1.roundWins === 1;
   room.isFinalRound = isFinal;
   room.matchWinnerSlot = null;
+  room.winnerDurationLocked = false;
+  room.pendingWinnerDurationSec = undefined;
   room.rematchVotes = [false, false];
 
   const isMatchStart = room.roundNumber === 1;
@@ -249,6 +253,8 @@ function triggerKO(room: RoomInternal, loserSlot: 0 | 1, shortCircuit: boolean) 
   room.winnerSlot = winnerSlot;
   room.roundPhase = 'ko_slowmo';
   room.phaseTimer = wonMatch ? 0.95 : 1.3;
+  room.winnerDurationLocked = false;
+  room.pendingWinnerDurationSec = undefined;
   room.timeScale = 0.25;
   room.hitstopTimer = 0.09;
   room.blackout = shortCircuit ? 0.92 : 0.48;
@@ -341,9 +347,22 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
       room.timeScale = 1.0;
       if (room.matchWinnerSlot !== null) {
         const mw = room.players[room.matchWinnerSlot];
+        const wCfg = mw ? getFighterAndWeapon(mw.fighterId).fighter : undefined;
+        const autoSync = wCfg?.winnerAutoSyncAudio ?? cfg.winnerAutoSyncAudio ?? true;
+        const manualSec = Math.max(
+          2,
+          Math.min(15, Number(wCfg?.winnerDurationSec ?? cfg.winnerDurationSec ?? 4) || 4)
+        );
+        const hasWinnerAudio = Boolean(wCfg?.voices?.ko?.audioUrl || wCfg?.introSongUrl);
         room.roundPhase = 'match_winner';
-        // Punchy 2.0-second Winner Celebration before showing Play Next Best of 3 / Exit Room!
-        room.phaseTimer = 2.0;
+        if (autoSync && room.winnerDurationLocked && room.pendingWinnerDurationSec) {
+          room.phaseTimer = room.pendingWinnerDurationSec;
+        } else {
+          room.phaseTimer = autoSync ? (hasWinnerAudio ? 4.5 : 2.0) : manualSec;
+          room.winnerDurationLocked = false;
+        }
+        room.pendingWinnerDurationSec = undefined;
+        if (mw) mw.stateTimer = room.phaseTimer + 2;
         room.bannerText = `${mw?.nickname || 'CHAMPION'} WINS!`;
         room.bannerSubtext = `${cfg.winnerBannerText} • SETS: ${p0.setsWon} — ${p1.setsWon}`;
       } else {
@@ -696,6 +715,33 @@ export function stepRoom(room: RoomInternal, rawDt: number) {
     p0.x = Math.max(-ARENA_HALF_WIDTH, p0.x - sign * push);
     p1.x = Math.min(ARENA_HALF_WIDTH, p1.x + sign * push);
   }
+}
+
+export function applyWinnerDuration(room: RoomInternal, durationSec: number): boolean {
+  if (room.matchWinnerSlot === null) return false;
+  if (room.roundPhase !== 'match_winner' && room.roundPhase !== 'ko_slowmo') return false;
+  if (room.winnerDurationLocked) return false;
+
+  const cfg = store.getConfig();
+  const mw = room.players[room.matchWinnerSlot];
+  const wCfg = mw ? getFighterAndWeapon(mw.fighterId).fighter : undefined;
+  const autoSync = wCfg?.winnerAutoSyncAudio ?? cfg.winnerAutoSyncAudio ?? true;
+  // Manual override in CMS always takes authoritative precedence over client-reported audio duration
+  const manualSec = Math.max(
+    2,
+    Math.min(15, Number(wCfg?.winnerDurationSec ?? cfg.winnerDurationSec ?? 4) || 4)
+  );
+  const safeClient = Number.isFinite(durationSec) ? Math.max(2, Math.min(15, durationSec)) : 2.0;
+  const finalSec = autoSync ? safeClient : manualSec;
+
+  room.winnerDurationLocked = true;
+  if (room.roundPhase === 'ko_slowmo') {
+    room.pendingWinnerDurationSec = finalSec;
+  } else {
+    room.phaseTimer = finalSec;
+    if (mw) mw.stateTimer = finalSec + 2;
+  }
+  return true;
 }
 
 export function serializeRoom(room: RoomInternal, flushEvents = false): RoomStateSnapshot {

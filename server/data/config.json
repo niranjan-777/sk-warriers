@@ -9,6 +9,8 @@
   "specialMoveName": "LAB VIVA PANIC",
   "specialMeterLabel": "440V SURGE",
   "winnerBannerText": "MASS VICTORY!",
+  "winnerAutoSyncAudio": true,
+  "winnerDurationSec": 4,
   "rematchDelayMs": 3600,
   "announcerSlang": {
     "intro": [

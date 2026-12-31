@@ -3,16 +3,26 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { StageId } from '../types';
 import {
+  getBarkNormalMap,
   getBarkTexture,
+  getCampusGroundNormalMap,
   getCampusGroundTexture,
   getCollegeBannerTexture,
+  getCopperCoilNormalMap,
   getCopperCoilTexture,
   getDanger440VTexture,
+  getElectricalGrateAlphaTexture,
+  getLabFloorNormalMap,
   getLabFloorTexture,
+  getMetalPanelNormalMap,
+  getNeemLeafClusterTexture,
   getNoticeBoardTexture,
+  getRedBrickNormalMap,
   getRedBrickTexture,
   getTerrazzoFloorTexture,
+  getTerrazzoNormalMap,
 } from './textures';
+import { GpuAmbientMotes } from './gpuParticles';
 
 interface ArenaProps {
   stageId: StageId;
@@ -21,6 +31,9 @@ interface ArenaProps {
   heavyPulse: number;
   shadowMapSize?: number;
   dustCount?: number;
+  normalAlphaMaps?: boolean;
+  clearcoat?: boolean;
+  planarReflections?: boolean;
 }
 
 const CeilingFan: React.FC<{ position: [number, number, number]; speed: number }> = ({
@@ -60,9 +73,14 @@ const AcademicCorridorArena: React.FC<{
   collegeName: string;
   blackout: number;
   shadowMapSize: number;
-}> = ({ collegeName, blackout, shadowMapSize }) => {
+  normalAlphaMaps: boolean;
+  planarReflections: boolean;
+  dustCount: number;
+}> = ({ collegeName, blackout, shadowMapSize, normalAlphaMaps, planarReflections, dustCount }) => {
   const brickTex = useMemo(() => getRedBrickTexture(6, 2.5), []);
+  const brickNrm = useMemo(() => (normalAlphaMaps ? getRedBrickNormalMap(6, 2.5) : null), [normalAlphaMaps]);
   const floorTex = useMemo(() => getTerrazzoFloorTexture(14, 5), []);
+  const floorNrm = useMemo(() => (normalAlphaMaps ? getTerrazzoNormalMap(14, 5) : null), [normalAlphaMaps]);
   const noticeTex = useMemo(() => getNoticeBoardTexture(collegeName), [collegeName]);
   const bannerTex = useMemo(() => getCollegeBannerTexture(collegeName), [collegeName]);
 
@@ -83,18 +101,29 @@ const AcademicCorridorArena: React.FC<{
         color="#fff6e0"
         castShadow
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={8}
-        shadow-camera-bottom={-4}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.025}
+        shadow-camera-left={-10}
+        shadow-camera-right={10}
+        shadow-camera-top={7}
+        shadow-camera-bottom={-3}
       />
       <directionalLight position={[-10, 6, 4]} intensity={0.55 * lightScale} color="#bae6fd" />
 
-      {/* Polished terrazzo corridor floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
+      {/* Polished terrazzo corridor floor (semi-transparent mask reveals FloorPlanarReflector on HIGH!) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
         <planeGeometry args={[28, 12]} />
-        <meshStandardMaterial map={floorTex} roughness={0.34} metalness={0.08} />
+        <meshStandardMaterial
+          map={floorTex}
+          normalMap={floorNrm}
+          normalScale={new THREE.Vector2(0.55, 0.55)}
+          roughness={0.28}
+          metalness={0.14}
+          transparent={planarReflections}
+          opacity={planarReflections ? 0.7 : 1}
+        />
       </mesh>
+      <GpuAmbientMotes stageId="academic_corridor" count={dustCount} blackout={blackout} />
 
       {/* Fighting lane curb strips */}
       <mesh position={[0, 0.015, -2.5]} receiveShadow>
@@ -106,10 +135,16 @@ const AcademicCorridorArena: React.FC<{
         <meshStandardMaterial color="#b45309" roughness={0.6} />
       </mesh>
 
-      {/* Back academic red-brick wall */}
+      {/* Back academic red-brick wall with normal relief */}
       <mesh position={[0, 3.6, -4.6]} receiveShadow>
         <boxGeometry args={[28, 7.2, 0.5]} />
-        <meshStandardMaterial map={brickTex} roughness={0.85} metalness={0.02} />
+        <meshStandardMaterial
+          map={brickTex}
+          normalMap={brickNrm}
+          normalScale={new THREE.Vector2(0.85, 0.85)}
+          roughness={0.86}
+          metalness={0.03}
+        />
       </mesh>
 
       {/* Concrete plinth skirting */}
@@ -195,10 +230,18 @@ const EeePowerLabArena: React.FC<{
   blackout: number;
   heavyPulse: number;
   shadowMapSize: number;
-}> = ({ blackout, heavyPulse, shadowMapSize }) => {
+  normalAlphaMaps: boolean;
+  clearcoat: boolean;
+  planarReflections: boolean;
+  dustCount: number;
+}> = ({ blackout, heavyPulse, shadowMapSize, normalAlphaMaps, clearcoat, planarReflections, dustCount }) => {
   const floorTex = useMemo(() => getLabFloorTexture(10, 5), []);
+  const floorNrm = useMemo(() => (normalAlphaMaps ? getLabFloorNormalMap(10, 5) : null), [normalAlphaMaps]);
+  const panelNrm = useMemo(() => (normalAlphaMaps ? getMetalPanelNormalMap() : null), [normalAlphaMaps]);
+  const grateAlpha = useMemo(() => getElectricalGrateAlphaTexture(3, 2), []);
   const dangerTex = useMemo(() => getDanger440VTexture(), []);
   const copperTex = useMemo(() => getCopperCoilTexture(), []);
+  const copperNrm = useMemo(() => (normalAlphaMaps ? getCopperCoilNormalMap() : null), [normalAlphaMaps]);
   const ledRefs = useRef<THREE.MeshStandardMaterial[]>([]);
   const sparkLightRef = useRef<THREE.PointLight>(null);
 
@@ -207,7 +250,7 @@ const EeePowerLabArena: React.FC<{
     ledRefs.current.forEach((mat, i) => {
       if (!mat) return;
       const blink = Math.sin(t * (3.5 + (i % 4) * 1.4) + i * 1.7) > 0.15;
-      mat.emissiveIntensity = blink ? 2.8 : 0.25;
+      mat.emissiveIntensity = blink ? 3.8 : 0.2;
     });
     if (sparkLightRef.current) {
       sparkLightRef.current.intensity = heavyPulse > 0 ? 5 + Math.random() * 8 : 0.8 + Math.sin(t * 9) * 0.4;
@@ -228,6 +271,8 @@ const EeePowerLabArena: React.FC<{
         color="#f8fafc"
         castShadow
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.025}
       />
       {/* Warm industrial sodium overhead lights */}
       {[-5, 0, 5].map((x) => (
@@ -247,11 +292,36 @@ const EeePowerLabArena: React.FC<{
         intensity={1.1}
       />
 
-      {/* Epoxy Lab Floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Epoxy Lab Floor (transparent mask reveals crisp FloorPlanarReflector on HIGH!) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} receiveShadow>
         <planeGeometry args={[26, 12]} />
-        <meshStandardMaterial map={floorTex} roughness={0.36} metalness={0.22} />
+        <meshStandardMaterial
+          map={floorTex}
+          normalMap={floorNrm}
+          normalScale={new THREE.Vector2(0.7, 0.7)}
+          roughness={0.22}
+          metalness={0.28}
+          transparent={planarReflections}
+          opacity={planarReflections ? 0.62 : 1}
+        />
       </mesh>
+      <GpuAmbientMotes stageId="eee_power_lab" count={dustCount} blackout={blackout} />
+
+      {/* Alpha-Cutout Chain-Link Electrical Safety Grates */}
+      {normalAlphaMaps &&
+        [-4.1, 4.1].map((gx) => (
+          <mesh key={gx} position={[gx, 1.35, -2.55]}>
+            <planeGeometry args={[2.1, 2.7]} />
+            <meshStandardMaterial
+              color="#94a3b8"
+              alphaMap={grateAlpha}
+              alphaTest={0.45}
+              metalness={0.85}
+              roughness={0.32}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        ))}
 
       {/* Industrial Concrete Back Wall */}
       <mesh position={[0, 3.8, -4.6]} receiveShadow>
@@ -278,10 +348,18 @@ const EeePowerLabArena: React.FC<{
       {/* 3D Oil-Cooled Transformers flanking the stage */}
       {[-5.6, 5.6].map((tx, idx) => (
         <group key={idx} position={[tx, 0, -3.35]}>
-          {/* Main tank */}
+          {/* Main tank (clearcoat industrial enamel + normal panel seams & rivets!) */}
           <mesh position={[0, 1.35, 0]} castShadow receiveShadow>
             <boxGeometry args={[2.1, 2.7, 1.5]} />
-            <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.38} />
+            <meshPhysicalMaterial
+              color="#334155"
+              normalMap={panelNrm}
+              normalScale={new THREE.Vector2(0.9, 0.9)}
+              metalness={0.78}
+              roughness={0.32}
+              clearcoat={clearcoat ? 0.65 : 0}
+              clearcoatRoughness={0.22}
+            />
           </mesh>
           {/* Cooling radiator fins */}
           {[-0.85, -0.55, -0.25, 0.25, 0.55, 0.85].map((fx) => (
@@ -335,7 +413,8 @@ const EeePowerLabArena: React.FC<{
                     }}
                     color={colHex}
                     emissive={colHex}
-                    emissiveIntensity={2.0}
+                    emissiveIntensity={2.8}
+                    toneMapped={false}
                   />
                 </mesh>
               );
@@ -349,7 +428,13 @@ const EeePowerLabArena: React.FC<{
         <group key={i} position={[dx, 0.45, -1.8]} rotation={[0, i === 0 ? 0.4 : -0.5, 0]}>
           <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
             <cylinderGeometry args={[0.38, 0.38, 0.56, 18]} />
-            <meshStandardMaterial map={copperTex} metalness={0.85} roughness={0.3} />
+            <meshStandardMaterial
+              map={copperTex}
+              normalMap={copperNrm}
+              normalScale={new THREE.Vector2(1.0, 1.0)}
+              metalness={0.9}
+              roughness={0.24}
+            />
           </mesh>
           {[-0.29, 0.29].map((z) => (
             <mesh key={z} position={[0, 0, z]} rotation={[Math.PI / 2, 0, 0]}>
@@ -363,12 +448,15 @@ const EeePowerLabArena: React.FC<{
   );
 };
 
-const NeemTree: React.FC<{ position: [number, number, number]; scale?: number; phase?: number }> = ({
-  position,
-  scale = 1,
-  phase = 0,
-}) => {
+const NeemTree: React.FC<{
+  position: [number, number, number];
+  scale?: number;
+  phase?: number;
+  normalAlphaMaps?: boolean;
+}> = ({ position, scale = 1, phase = 0, normalAlphaMaps = true }) => {
   const barkTex = useMemo(() => getBarkTexture(), []);
+  const barkNrm = useMemo(() => (normalAlphaMaps ? getBarkNormalMap() : null), [normalAlphaMaps]);
+  const leafTex = useMemo(() => getNeemLeafClusterTexture(), []);
   const canopyRef = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
     if (canopyRef.current) {
@@ -380,19 +468,23 @@ const NeemTree: React.FC<{ position: [number, number, number]; scale?: number; p
 
   return (
     <group position={position} scale={scale}>
-      {/* Trunk */}
+      {/* Trunk with bark normal relief */}
       <mesh position={[0, 1.8, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.24, 0.38, 3.6, 12]} />
-        <meshStandardMaterial map={barkTex} roughness={0.92} />
+        <meshStandardMaterial
+          map={barkTex}
+          normalMap={barkNrm}
+          normalScale={new THREE.Vector2(1.0, 1.0)}
+          roughness={0.92}
+        />
       </mesh>
-      {/* Spreading neem canopy */}
+      {/* Spreading neem canopy + crisp alpha-cutout compound leaf cards */}
       <group ref={canopyRef} position={[0, 3.7, 0]}>
         {[
-          [0, 0.55, 0, 1.85],
-          [-1.3, 0.1, 0.4, 1.25],
-          [1.35, 0.2, -0.2, 1.32],
-          [0.2, 0.15, -1.2, 1.18],
-          [-0.5, 0.95, -0.35, 1.15],
+          [0, 0.55, 0, 1.75],
+          [-1.25, 0.1, 0.4, 1.2],
+          [1.3, 0.2, -0.2, 1.28],
+          [0.2, 0.15, -1.15, 1.15],
         ].map(([x, y, z, r], i) => (
           <mesh key={i} position={[x, y, z]} castShadow>
             <icosahedronGeometry args={[r, 1]} />
@@ -403,6 +495,24 @@ const NeemTree: React.FC<{ position: [number, number, number]; scale?: number; p
             />
           </mesh>
         ))}
+        {normalAlphaMaps &&
+          [
+            [-1.7, -0.25, 1.25, 0.35],
+            [1.65, -0.15, 1.15, -0.4],
+            [0.0, 1.45, 1.25, 0.12],
+            [-0.9, 0.9, 1.55, -0.28],
+            [0.95, 0.75, 1.45, 0.42],
+          ].map(([x, y, z, rz], i) => (
+            <mesh key={`leaf-${i}`} position={[x, y, z]} rotation={[0.1, rz * 0.6, rz]}>
+              <planeGeometry args={[1.65, 1.65]} />
+              <meshStandardMaterial
+                map={leafTex}
+                alphaTest={0.45}
+                side={THREE.DoubleSide}
+                roughness={0.72}
+              />
+            </mesh>
+          ))}
       </group>
     </group>
   );
@@ -412,36 +522,11 @@ const CampusGroundArena: React.FC<{
   blackout: number;
   shadowMapSize: number;
   dustCount: number;
-}> = ({ blackout, shadowMapSize, dustCount }) => {
+  normalAlphaMaps: boolean;
+}> = ({ blackout, shadowMapSize, dustCount, normalAlphaMaps }) => {
   const groundTex = useMemo(() => getCampusGroundTexture(16, 10), []);
+  const groundNrm = useMemo(() => (normalAlphaMaps ? getCampusGroundNormalMap(16, 10) : null), [normalAlphaMaps]);
   const brickTex = useMemo(() => getRedBrickTexture(10, 2), []);
-  const dustRef = useRef<THREE.Points>(null);
-
-  const dustGeo = useMemo(() => {
-    const count = Math.max(20, Math.min(220, dustCount));
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 22;
-      positions[i * 3 + 1] = 0.2 + Math.random() * 5.2;
-      positions[i * 3 + 2] = -6 + Math.random() * 9;
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    return g;
-  }, [dustCount]);
-
-  React.useEffect(() => {
-    return () => {
-      dustGeo.dispose();
-    };
-  }, [dustGeo]);
-
-  useFrame(({ clock }) => {
-    if (dustRef.current) {
-      dustRef.current.rotation.y = clock.elapsedTime * 0.02;
-    }
-  });
-
   const lightScale = Math.max(0.05, 1 - blackout * 0.93);
 
   return (
@@ -459,22 +544,33 @@ const CampusGroundArena: React.FC<{
         color="#ffcb8a"
         castShadow
         shadow-mapSize={[shadowMapSize, shadowMapSize]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.025}
         shadow-camera-left={-12}
         shadow-camera-right={12}
         shadow-camera-top={8}
         shadow-camera-bottom={-4}
       />
 
-      {/* Glowing Sunset Disc */}
+      {/* Glowing Sunset Disc (HDR emissive glow) */}
       <mesh position={[-12, 5.8, -28]}>
         <circleGeometry args={[3.4, 32]} />
-        <meshBasicMaterial color={blackout > 0.4 ? '#0f172a' : '#fef08a'} />
+        <meshBasicMaterial
+          color={blackout > 0.4 ? '#0f172a' : new THREE.Color('#fef08a').multiplyScalar(1.85)}
+          toneMapped={false}
+        />
       </mesh>
 
-      {/* Open red-earth & dry-grass ground */}
+      {/* Open red-earth & dry-grass ground with normal map */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[52, 40]} />
-        <meshStandardMaterial map={groundTex} roughness={0.94} metalness={0.02} />
+        <meshStandardMaterial
+          map={groundTex}
+          normalMap={groundNrm}
+          normalScale={new THREE.Vector2(1.0, 1.0)}
+          roughness={0.94}
+          metalness={0.02}
+        />
       </mesh>
 
       {/* Subtle chalk combat ring lines */}
@@ -484,10 +580,10 @@ const CampusGroundArena: React.FC<{
       </mesh>
 
       {/* Swaying 3D Neem Trees */}
-      <NeemTree position={[-7.8, 0, -4.8]} scale={1.15} phase={0} />
-      <NeemTree position={[7.4, 0, -4.6]} scale={1.25} phase={1.7} />
-      <NeemTree position={[-1.2, 0, -7.8]} scale={1.38} phase={3.1} />
-      <NeemTree position={[13.5, 0, -9.5]} scale={1.4} phase={2.2} />
+      <NeemTree position={[-7.8, 0, -4.8]} scale={1.15} phase={0} normalAlphaMaps={normalAlphaMaps} />
+      <NeemTree position={[7.4, 0, -4.6]} scale={1.25} phase={1.7} normalAlphaMaps={normalAlphaMaps} />
+      <NeemTree position={[-1.2, 0, -7.8]} scale={1.38} phase={3.1} normalAlphaMaps={normalAlphaMaps} />
+      <NeemTree position={[13.5, 0, -9.5]} scale={1.4} phase={2.2} normalAlphaMaps={normalAlphaMaps} />
 
       {/* Distant SKUCET Academic Block */}
       <group position={[0, 0, -19]}>
@@ -498,21 +594,13 @@ const CampusGroundArena: React.FC<{
         {[-9, -5, -1, 3, 7].map((wx) => (
           <mesh key={wx} position={[wx, 4.1, 2.3]}>
             <planeGeometry args={[2.0, 2.1]} />
-            <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={0.35} />
+            <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={1.6} toneMapped={false} />
           </mesh>
         ))}
       </group>
 
-      {/* Floating Golden Dust Motes */}
-      <points ref={dustRef} geometry={dustGeo}>
-        <pointsMaterial
-          color="#fde68a"
-          size={0.09}
-          transparent
-          opacity={blackout > 0.35 ? 0.15 : 0.72}
-          depthWrite={false}
-        />
-      </points>
+      {/* GPU Shader Floating Golden Dust Motes */}
+      <GpuAmbientMotes stageId="campus_ground" count={dustCount} blackout={blackout} />
     </group>
   );
 };
@@ -524,6 +612,9 @@ export const ArenaEnvironment: React.FC<ArenaProps> = ({
   heavyPulse,
   shadowMapSize = 512,
   dustCount = 100,
+  normalAlphaMaps = true,
+  clearcoat = false,
+  planarReflections = false,
 }) => {
   if (stageId === 'eee_power_lab') {
     return (
@@ -531,6 +622,10 @@ export const ArenaEnvironment: React.FC<ArenaProps> = ({
         blackout={blackout}
         heavyPulse={heavyPulse}
         shadowMapSize={shadowMapSize}
+        normalAlphaMaps={normalAlphaMaps}
+        clearcoat={clearcoat}
+        planarReflections={planarReflections}
+        dustCount={dustCount}
       />
     );
   }
@@ -540,6 +635,7 @@ export const ArenaEnvironment: React.FC<ArenaProps> = ({
         blackout={blackout}
         shadowMapSize={shadowMapSize}
         dustCount={dustCount}
+        normalAlphaMaps={normalAlphaMaps}
       />
     );
   }
@@ -548,6 +644,9 @@ export const ArenaEnvironment: React.FC<ArenaProps> = ({
       collegeName={collegeName}
       blackout={blackout}
       shadowMapSize={shadowMapSize}
+      normalAlphaMaps={normalAlphaMaps}
+      planarReflections={planarReflections}
+      dustCount={dustCount}
     />
   );
 };

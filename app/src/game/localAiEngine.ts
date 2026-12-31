@@ -106,6 +106,8 @@ export class LocalAiEngine {
   private emoteCooldown = 6;
   private config: GameConfig;
   private fighters: FighterConfig[];
+  private winnerDurationLocked = false;
+  private pendingWinnerDurationSec: number | null = null;
 
   constructor(
     config: GameConfig,
@@ -226,6 +228,8 @@ export class LocalAiEngine {
     this.snapshot.roundNumber = 1;
     this.snapshot.isFinalRound = false;
     this.snapshot.matchWinnerSlot = null;
+    this.winnerDurationLocked = false;
+    this.pendingWinnerDurationSec = null;
     this.snapshot.winnerSlot = null;
     this.snapshot.timeScale = 1;
     this.snapshot.blackout = 0;
@@ -271,6 +275,8 @@ export class LocalAiEngine {
     const isFinal = p0.roundWins === 1 && p1.roundWins === 1;
     this.snapshot.isFinalRound = isFinal;
     this.snapshot.matchWinnerSlot = null;
+    this.winnerDurationLocked = false;
+    this.pendingWinnerDurationSec = null;
     this.snapshot.rematchVotes = [false, false];
 
     const isMatchStart = this.snapshot.roundNumber === 1;
@@ -363,6 +369,8 @@ export class LocalAiEngine {
     this.snapshot.winnerSlot = wSlot;
     this.snapshot.roundPhase = 'ko_slowmo';
     this.snapshot.phaseTimer = wonMatch ? 0.95 : 1.3;
+    this.winnerDurationLocked = false;
+    this.pendingWinnerDurationSec = null;
     this.snapshot.timeScale = 0.25;
     this.hitstopTimer = 0.09;
     this.snapshot.blackout = shortCircuit ? 0.92 : 0.48;
@@ -394,6 +402,31 @@ export class LocalAiEngine {
         color: wCfg.arcColor,
         specialEffectId: wCfg.specialEffectId || 'blackout_tesla_cage',
       });
+    }
+  }
+
+  public setWinnerCelebrationDuration(durationSec: number) {
+    const r = this.snapshot;
+    if (r.matchWinnerSlot === null) return;
+    if (r.roundPhase !== 'match_winner' && r.roundPhase !== 'ko_slowmo') return;
+    if (this.winnerDurationLocked) return;
+
+    const mw = r.players[r.matchWinnerSlot];
+    const wCfg = mw ? this.getFW(mw.fighterId).fighter : undefined;
+    const autoSync = wCfg?.winnerAutoSyncAudio ?? this.config.winnerAutoSyncAudio ?? true;
+    const manualSec = Math.max(
+      2,
+      Math.min(15, Number(wCfg?.winnerDurationSec ?? this.config.winnerDurationSec ?? 4) || 4)
+    );
+    const safeClient = Number.isFinite(durationSec) ? Math.max(2, Math.min(15, durationSec)) : 2.0;
+    const finalSec = autoSync ? safeClient : manualSec;
+
+    this.winnerDurationLocked = true;
+    if (r.roundPhase === 'ko_slowmo') {
+      this.pendingWinnerDurationSec = finalSec;
+    } else {
+      r.phaseTimer = finalSec;
+      if (mw) mw.stateTimer = finalSec + 2;
     }
   }
 
@@ -493,9 +526,22 @@ export class LocalAiEngine {
         r.timeScale = 1.0;
         if (r.matchWinnerSlot !== null) {
           const mw = r.players[r.matchWinnerSlot];
+          const wCfg = mw ? this.getFW(mw.fighterId).fighter : undefined;
+          const autoSync = wCfg?.winnerAutoSyncAudio ?? this.config.winnerAutoSyncAudio ?? true;
+          const manualSec = Math.max(
+            2,
+            Math.min(15, Number(wCfg?.winnerDurationSec ?? this.config.winnerDurationSec ?? 4) || 4)
+          );
+          const hasWinnerAudio = Boolean(wCfg?.voices?.ko?.audioUrl || wCfg?.introSongUrl);
           r.roundPhase = 'match_winner';
-          // Punchy 2.0-second Winner Celebration before Play Next Best of 3 / Exit Room overlay
-          r.phaseTimer = 2.0;
+          if (autoSync && this.winnerDurationLocked && this.pendingWinnerDurationSec !== null) {
+            r.phaseTimer = this.pendingWinnerDurationSec;
+          } else {
+            r.phaseTimer = autoSync ? (hasWinnerAudio ? 4.5 : 2.0) : manualSec;
+            this.winnerDurationLocked = false;
+          }
+          this.pendingWinnerDurationSec = null;
+          if (mw) mw.stateTimer = r.phaseTimer + 2;
           r.bannerText = `${mw?.nickname || 'CHAMPION'} WINS!`;
           r.bannerSubtext = `${this.config.winnerBannerText} • SETS: ${p0.setsWon} — ${p1.setsWon}`;
         } else {
